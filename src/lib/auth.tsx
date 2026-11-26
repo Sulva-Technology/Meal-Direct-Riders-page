@@ -5,6 +5,7 @@ import {
   getRiderProfile,
   riderLogin,
   riderSignup,
+  type RiderSignupPayload,
   logout as apiLogout,
   setRiderAvailability,
   onboardRider as apiOnboardRider,
@@ -41,7 +42,7 @@ interface AuthContextValue {
   authNotice: { message: string; type: 'success' | 'error' } | null;
   clearAuthNotice: () => void;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<{ needsVerification: boolean; message?: string }>;
+  signup: (payload: RiderSignupPayload) => Promise<{ needsVerification: boolean; message?: string }>;
   completeOnboarding: (body: OnboardRiderBody) => Promise<void>;
   logout: () => Promise<void>;
   setProfile: (p: RiderProfile) => void;
@@ -167,8 +168,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signup = useCallback(
-    async (email: string, password: string) => {
-      const result = await riderSignup(email, password);
+    async (payload: RiderSignupPayload) => {
+      const result = await riderSignup(payload);
       // Some backends auto-confirm and return a session; others require email verification.
       if (result.authed) {
         await loadProfileOrOnboard();

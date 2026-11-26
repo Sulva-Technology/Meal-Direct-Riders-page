@@ -5,6 +5,7 @@ import { TopNav } from './components/TopNav';
 import {
   DashboardView,
   LoginView,
+  CreateAccountView,
   OnboardingView,
   PickupQueueView,
   RoutePlannerView,
@@ -41,6 +42,20 @@ const VIEWS = new Set<ViewState>([
   'guide',
 ]);
 
+type AuthPage = 'login' | 'create-account';
+
+function getAuthPageFromLocation(): AuthPage {
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  if (path === '/create-account' || path === '/signup' || path === '/register') {
+    return 'create-account';
+  }
+  const queryView = new URLSearchParams(window.location.search).get('view');
+  if (queryView === 'create-account' || queryView === 'signup') {
+    return 'create-account';
+  }
+  return 'login';
+}
+
 function getInitialView(): ViewState {
   const queryView = new URLSearchParams(window.location.search).get('view') as ViewState | null;
   if (queryView && VIEWS.has(queryView)) return queryView;
@@ -51,8 +66,25 @@ function getInitialView(): ViewState {
 export default function App() {
   const { status, logout, profile } = useAuth();
   const [currentView, setCurrentView] = useState<ViewState>(getInitialView);
+  const [authPage, setAuthPage] = useState<AuthPage>(getAuthPageFromLocation);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setAuthPage(getAuthPageFromLocation());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateAuth = useCallback((page: AuthPage) => {
+    setAuthPage(page);
+    const targetPath = page === 'create-account' ? '/create-account' : '/login';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  }, []);
 
   const showNotification = useCallback((title: string, message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
@@ -96,7 +128,17 @@ export default function App() {
   if (status === 'unauthenticated') {
     return (
       <>
-        <LoginView showNotification={showNotification} />
+        {authPage === 'create-account' ? (
+          <CreateAccountView
+            showNotification={showNotification}
+            onNavigateToLogin={() => navigateAuth('login')}
+          />
+        ) : (
+          <LoginView
+            showNotification={showNotification}
+            onNavigateToCreateAccount={() => navigateAuth('create-account')}
+          />
+        )}
         <ToastContainer toasts={toasts} onClose={removeNotification} />
       </>
     );

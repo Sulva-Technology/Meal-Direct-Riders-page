@@ -52,11 +52,20 @@ export const riderLogin = (email: string, password: string) =>
     body: { email, password },
   });
 
-export const riderSignup = (email: string, password: string) =>
+export interface RiderSignupPayload {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  gender: 'Male' | 'Female';
+  email: string;
+  password: string;
+}
+
+export const riderSignup = (payload: RiderSignupPayload) =>
   apiRequest<AuthSessionResult>('/api/auth/signup', {
     method: 'POST',
     auth: false,
-    body: { email, password, redirectTo: AUTH_REDIRECT_URL },
+    body: { ...payload, redirectTo: AUTH_REDIRECT_URL },
   });
 
 export const logout = () => apiRequest<void>('/api/auth/logout', { method: 'POST', auth: false });
