@@ -75,7 +75,7 @@ export const logout = () => apiRequest<void>('/api/auth/logout', { method: 'POST
 // message. redirectTo stays as the post-click landing (backend falls back to a
 // per-portal default if omitted).
 export const requestPasswordReset = (email: string) =>
-  apiRequest<{ message?: string }>('/auth/password-reset', {
+  apiRequest<{ message?: string }>('/api/auth/password-reset', {
     method: 'POST',
     auth: false,
     body: { email, portal: 'rider', redirectTo: AUTH_REDIRECT_URL },

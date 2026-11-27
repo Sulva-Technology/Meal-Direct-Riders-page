@@ -40,6 +40,7 @@ export function CreateAccountView({ showNotification, onNavigateToLogin }: Creat
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
+  const [informationAccurate, setInformationAccurate] = useState(false);
 
   const updateField = <K extends CreateAccountField>(field: K, value: CreateAccountFormValues[K]) => {
     const nextValues = { ...values, [field]: value };
@@ -77,6 +78,11 @@ export function CreateAccountView({ showNotification, onNavigateToLogin }: Creat
 
     if (hasFormErrors(nextErrors)) {
       showNotification('Check Your Details', 'Please complete all required fields correctly.', 'error');
+      return;
+    }
+
+    if (!informationAccurate) {
+      showNotification('Confirm Your Information', 'Please confirm that the information provided is accurate.', 'error');
       return;
     }
 
@@ -241,6 +247,19 @@ export function CreateAccountView({ showNotification, onNavigateToLogin }: Creat
             disabled={submitting}
           />
         </div>
+
+        <label htmlFor="signup-information-accurate" className="flex items-start gap-3 text-sm text-slate-700 cursor-pointer">
+          <input
+            id="signup-information-accurate"
+            type="checkbox"
+            checked={informationAccurate}
+            onChange={(event) => setInformationAccurate(event.target.checked)}
+            disabled={submitting}
+            required
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+          />
+          <span>I confirm that the information provided above is accurate.</span>
+        </label>
 
         <AuthSubmitButton loading={submitting} loadingLabel="Creating Account…">
           Create Account
