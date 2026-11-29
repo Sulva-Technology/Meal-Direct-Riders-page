@@ -26,12 +26,20 @@ function rangeQuery(range: Range): { dateFrom?: string; dateTo?: string } {
   return { dateFrom: from.toISOString().slice(0, 10), dateTo: to.toISOString().slice(0, 10) };
 }
 
-async function loadEarnings(range: Range): Promise<{ earnings: RiderEarningsSummary; settlements: RiderSettlementSummary[] }> {
-  const [earnings, settlements] = await Promise.all([
-    getEarnings(rangeQuery(range)),
-    listSettlements({ limit: 8 }).then((r) => r.data),
-  ]);
-  return { earnings, settlements };
+async function loadEarnings(range: Range): Promise<{
+  earnings: RiderEarningsSummary;
+  settlements: RiderSettlementSummary[];
+  settlementsUnavailable: boolean;
+}> {
+  const earnings = await getEarnings(rangeQuery(range));
+  try {
+    const settlements = await listSettlements({ limit: 8 });
+    return { earnings, settlements: settlements.data, settlementsUnavailable: false };
+  } catch {
+    // Settlement history is supplementary. Keep the earnings page usable if that
+    // endpoint is temporarily unavailable or not enabled for this rider yet.
+    return { earnings, settlements: [], settlementsUnavailable: true };
+  }
 }
 
 export function EarningsView({ navigate }: EarningsViewProps) {
@@ -90,6 +98,12 @@ export function EarningsView({ navigate }: EarningsViewProps) {
       <div className="rounded-2xl bg-warning/10 border border-warning/20 p-4 text-sm text-slate-600">
         Manual payout status: payouts are processed according to Meal Direct's payout schedule. Automatic payout visibility depends on backend payout-account support.
       </div>
+
+      {data!.settlementsUnavailable && (
+        <div role="status" className="rounded-2xl bg-warning/10 border border-warning/20 p-4 text-sm text-slate-600">
+          Earnings loaded, but payout history is temporarily unavailable.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {cards.map((c, i) => (
