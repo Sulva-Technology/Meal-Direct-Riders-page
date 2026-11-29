@@ -20,6 +20,9 @@ export function ErrorState({ error, onRetry }: { error: ApiError | Error; onRetr
       <div>
         <h3 className="font-display font-bold text-lg text-slate-900">Couldn't load this</h3>
         <p className="text-slate-500 text-sm mt-1">{message}</p>
+        {error instanceof ApiError && error.requestId && (
+          <p className="text-slate-500 text-xs mt-2">Request ID {error.requestId}</p>
+        )}
       </div>
       {onRetry && (
         <button

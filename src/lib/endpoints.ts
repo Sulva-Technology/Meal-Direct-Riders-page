@@ -9,6 +9,8 @@ import type {
   RiderEarningsSummary,
   RiderSettlementSummary,
   RiderSettlementDetail,
+  RiderWithdrawalBalance,
+  RiderWithdrawalResult,
   RiderPayoutAccount,
   UpsertRiderPayoutAccountBody,
   AssignmentStatus,
@@ -81,6 +83,15 @@ export const requestPasswordReset = (email: string) =>
     body: { email, portal: 'rider', redirectTo: AUTH_REDIRECT_URL },
   });
 
+export const getPasswordRecovery = () =>
+  apiRequest<{ recovery: boolean }>('/api/auth/recovery', { auth: false });
+
+export const updateRecoveredPassword = (password: string) =>
+  apiRequest<{ success: boolean }>('/api/auth/recovery', { method: 'POST', auth: false, body: { password } });
+
+export const cancelPasswordRecovery = () =>
+  apiRequest<{ success: boolean }>('/api/auth/recovery', { method: 'DELETE', auth: false });
+
 // Per-portal resend of the signup confirmation email. Non-enumerating 200 like
 // password-reset — show a neutral message regardless of whether the account exists.
 export const resendConfirmation = (email: string) =>
@@ -95,7 +106,7 @@ export const getMeSession = () => apiRequest<MeSession>('/me');
 // ---- Onboarding ----
 // A freshly-confirmed rider has a session but no rider profile yet. listCampuses
 // powers the campus selector; onboardRider provisions the rider record.
-export const listCampuses = () => apiList<CampusRecord>('/campuses');
+export const listCampuses = () => apiList<CampusRecord>('/api/proxy/campuses', { auth: false });
 
 export const onboardRider = (body: OnboardRiderBody) =>
   apiRequest<RiderOnboardResult>('/rider/onboard', { method: 'POST', body });
@@ -187,10 +198,13 @@ export const listSettlements = (query?: { status?: SettlementStatus; cursor?: st
 export const getSettlement = (id: string) =>
   apiRequest<RiderSettlementDetail>(`/rider/settlements/${id}`);
 
+export const getRiderWithdrawalBalance = () =>
+  apiRequest<RiderWithdrawalBalance>('/rider/withdrawals/balance');
+
+export const requestRiderWithdrawal = () =>
+  apiRequest<RiderWithdrawalResult>('/rider/withdrawals', { method: 'POST' });
+
 // ---- Payout / settlement account ----
-// STUB: the backend rider payout-account endpoints do not exist yet (only vendors have
-// GET/PUT /vendors/payout-account). These mirror that shape so the rider UI is ready;
-// they will 404 until the backend implements /rider/payout-account. See issue #3.
 export const getRiderPayoutAccount = () =>
   apiRequest<RiderPayoutAccount | null>('/rider/payout-account');
 

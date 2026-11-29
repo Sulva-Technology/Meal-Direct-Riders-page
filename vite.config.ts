@@ -15,6 +15,7 @@ function bffDev(): Plugin {
     '/api/auth/login': './api/auth/login.ts',
     '/api/auth/signup': './api/auth/signup.ts',
     '/api/auth/password-reset': './api/auth/password-reset.ts',
+    '/api/auth/recovery': './api/auth/recovery.ts',
     '/api/auth/logout': './api/auth/logout.ts',
     '/api/auth/session': './api/auth/session.ts',
     '/api/auth/callback': './api/auth/callback.ts',

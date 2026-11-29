@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, CreditCard, Hourglass, Package, Wallet } from 'lucide-react';
+import { CheckCircle2, Hourglass, Package, Wallet } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { ViewState } from '../types';
 import { ToastType } from '../components/Toast';
@@ -56,7 +56,7 @@ export function EarningsView({ navigate }: EarningsViewProps) {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, kobo]) => ({
         name: new Date(date).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }),
-        total: Math.round(kobo / 100),
+        total: kobo / 100,
       }));
   }, [data]);
 
@@ -65,16 +65,10 @@ export function EarningsView({ navigate }: EarningsViewProps) {
 
   const e = data!.earnings;
   const settlements = data!.settlements;
-  const pendingPayout = settlements.filter((s) => s.status === 'draft' || s.status === 'approved').reduce((sum, s) => sum + s.payableKobo, 0);
-  const paidAmount = settlements.filter((s) => s.status === 'paid').reduce((sum, s) => sum + s.payableKobo, 0) || e.settledAmountKobo;
-  const availableBalance = e.pendingAmountKobo;
-  const totalDeliveries = e.deliveredOrderCount + e.confirmedOrderCount;
-
   const cards = [
     { label: 'Total earnings', value: formatKobo(e.totalAmountKobo), icon: <Wallet className="w-6 h-6" />, grad: 'from-slate-900 to-slate-800' },
-    { label: 'Available balance', value: formatKobo(availableBalance), icon: <CreditCard className="w-6 h-6" />, grad: 'from-primary-500 to-primary-600' },
-    { label: 'Pending payout', value: formatKobo(pendingPayout || e.pendingAmountKobo), icon: <Hourglass className="w-6 h-6" />, grad: 'from-warning to-yellow-500' },
-    { label: 'Paid amount', value: formatKobo(paidAmount), icon: <CheckCircle2 className="w-6 h-6" />, grad: 'from-emerald-600 to-emerald-500' },
+    { label: 'Unsettled earnings', value: formatKobo(e.pendingAmountKobo), icon: <Hourglass className="w-6 h-6" />, grad: 'from-warning to-yellow-500' },
+    { label: 'Settled earnings', value: formatKobo(e.settledAmountKobo), icon: <CheckCircle2 className="w-6 h-6" />, grad: 'from-emerald-600 to-emerald-500' },
   ];
 
   const empty = e.totalAmountKobo === 0 && e.batches.length === 0;
@@ -85,7 +79,7 @@ export function EarningsView({ navigate }: EarningsViewProps) {
         <div>
           <h2 className="text-3xl font-display font-bold text-slate-900 mb-2">Earnings</h2>
           <p className="text-slate-500 font-medium">
-            {totalDeliveries} deliveries · {e.confirmedOrderCount} confirmed · {formatKobo(e.ratePerOrderKobo)}/order
+            {e.deliveredOrderCount} deliveries · {e.confirmedOrderCount} confirmed
           </p>
         </div>
         <select value={range} onChange={(ev) => setRange(ev.target.value as Range)} className="min-h-11 bg-white/70 border border-white/80 text-sm font-medium text-slate-700 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-primary-500/50">
@@ -96,16 +90,16 @@ export function EarningsView({ navigate }: EarningsViewProps) {
       </div>
 
       <div className="rounded-2xl bg-warning/10 border border-warning/20 p-4 text-sm text-slate-600">
-        Manual payout status: payouts are processed according to Meal Direct's payout schedule. Automatic payout visibility depends on backend payout-account support.
+        Payouts are processed according to Meal Direct's payout schedule.
       </div>
 
-      {data!.settlementsUnavailable && (
+      {empty && data!.settlementsUnavailable && (
         <div role="status" className="rounded-2xl bg-warning/10 border border-warning/20 p-4 text-sm text-slate-600">
           Earnings loaded, but payout history is temporarily unavailable.
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {cards.map((c, i) => (
           <motion.div key={c.label} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="glass-card p-5 rounded-3xl">
             <div className={`p-3 bg-gradient-to-br ${c.grad} rounded-2xl text-white shadow-lg w-fit mb-4`}>{c.icon}</div>
@@ -115,7 +109,7 @@ export function EarningsView({ navigate }: EarningsViewProps) {
         ))}
       </div>
 
-      {empty ? (
+      {empty && settlements.length === 0 ? (
         <div className="glass-card rounded-3xl p-8 text-center">
           <Package className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <h3 className="text-xl font-display font-bold text-slate-900">No earnings yet</h3>
@@ -154,7 +148,9 @@ export function EarningsView({ navigate }: EarningsViewProps) {
               <button onClick={() => navigate('payout')} className="text-sm font-semibold text-primary-600">View all</button>
             </div>
             <div className="space-y-3">
-              {settlements.length === 0 ? (
+              {data!.settlementsUnavailable ? (
+                <p className="text-sm text-slate-500 py-8 text-center">Payout history is temporarily unavailable.</p>
+              ) : settlements.length === 0 ? (
                 <p className="text-sm text-slate-500 py-8 text-center">No payout history yet.</p>
               ) : (
                 settlements.map((s) => (

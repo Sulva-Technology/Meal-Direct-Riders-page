@@ -1,50 +1,36 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Loader2, User, Phone, Building2, LogOut } from 'lucide-react';
 import { ToastType } from '../components/Toast';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import { listCampuses } from '../lib/endpoints';
-import type { CampusRecord } from '../types/api';
+import { useApi } from '../lib/useApi';
+
+async function loadActiveCampuses() {
+  const { data } = await listCampuses();
+  return data.filter((campus) => campus.active);
+}
 
 interface OnboardingViewProps {
   showNotification: (title: string, message: string, type?: ToastType) => void;
 }
 
 export function OnboardingView({ showNotification }: OnboardingViewProps) {
-  const { completeOnboarding, logout } = useAuth();
+  const { completeOnboarding, logout, onboardingProfile } = useAuth();
 
-  const [campuses, setCampuses] = useState<CampusRecord[]>([]);
+  const { data: campuses, loading: loadingCampuses, error: campusError, reload } = useApi(loadActiveCampuses);
   const [campusId, setCampusId] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [displayName, setDisplayName] = useState(onboardingProfile?.displayName ?? '');
+  const [phone, setPhone] = useState(onboardingProfile?.phoneNumber ?? '');
 
-  const [loadingCampuses, setLoadingCampuses] = useState(true);
-  const [campusError, setCampusError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
-  // Load active campuses on mount.
-  const loadCampuses = async () => {
-    setLoadingCampuses(true);
-    setCampusError(false);
-    try {
-      const { data } = await listCampuses();
-      setCampuses(data.filter((c) => c.active));
-    } catch {
-      setCampusError(true);
-    } finally {
-      setLoadingCampuses(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadCampuses();
-  }, []);
+  const noActiveCampuses = campuses?.length === 0;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
-    if (!campusId || displayName.trim().length < 2 || !phone.trim()) {
+    if (submitting || loadingCampuses || campusError || noActiveCampuses) return;
+    if (!campuses?.some((campus) => campus.id === campusId) || displayName.trim().length < 2 || !phone.trim()) {
       showNotification('Missing Details', 'Pick your campus, enter your name (2+ characters) and phone number.', 'error');
       return;
     }
@@ -91,11 +77,16 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
           <p className="text-slate-500 font-medium">Tell us where you'll be riding.</p>
         </div>
 
-        {campusError ? (
-          <div className="text-center py-8">
-            <p className="text-slate-600 font-medium mb-4">Couldn't load campuses.</p>
+        {campusError || (!loadingCampuses && noActiveCampuses) ? (
+          <div className="text-center py-8" role="status">
+            <p className="text-slate-600 font-medium mb-4">
+              {campusError ? "Couldn't load campuses." : 'No campuses are available for rider setup right now.'}
+            </p>
+            {campusError?.requestId && (
+              <p className="text-slate-500 text-xs mb-4">Request ID {campusError.requestId}</p>
+            )}
             <button
-              onClick={() => void loadCampuses()}
+              onClick={reload}
               className="px-6 py-2 bg-primary-600 text-white rounded-full font-medium hover:bg-primary-700 transition-colors"
             >
               Retry
@@ -115,7 +106,7 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
                     className={fieldClass}
                   >
                     <option value="">{loadingCampuses ? 'Loading campuses…' : 'Select your campus'}</option>
-                    {campuses.map((c) => (
+                    {campuses?.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -158,7 +149,7 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || loadingCampuses}
               className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-70 text-white rounded-xl py-3.5 font-medium transition-all flex items-center justify-center gap-2 group"
             >
               {submitting ? (

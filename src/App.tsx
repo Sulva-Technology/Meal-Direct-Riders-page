@@ -25,6 +25,7 @@ import { TutorialProvider } from './components/Tutorials';
 import { initForegroundMessaging } from './lib/pushNotifications';
 import { useAuth } from './lib/auth';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { ResetPasswordView } from './views/ResetPasswordView';
 
 const VIEWS = new Set<ViewState>([
   'dashboard',
@@ -124,6 +125,8 @@ export default function App() {
       </div>
     );
   }
+
+  if (status === 'password_recovery') return <ResetPasswordView />;
 
   if (status === 'unauthenticated') {
     return (

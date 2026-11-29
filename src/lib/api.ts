@@ -9,9 +9,8 @@ const env = (import.meta as ImportMeta & { env?: ImportMetaEnv }).env;
  * - Authenticated calls go through the same-origin BFF proxy (/api/proxy), which
  *   injects the bearer from an httpOnly cookie and refreshes on 401. Tokens are
  *   never held in browser JS (previously they sat in localStorage — an XSS risk).
- * - Public calls (auth:false, e.g. /campuses, password-reset) go straight to the
- *   backend; they need no token.
  * - Paths already starting with /api/ are same-origin BFF routes.
+ * - Other public calls (auth:false) go straight to the backend.
  */
 const PROXY_BASE = '/api/proxy';
 const BASE_URL: string =
@@ -200,8 +199,11 @@ export async function apiList<T = unknown>(
   path: string,
   opts: RequestOptions = {},
 ): Promise<{ data: T[]; pagination?: { hasMore: boolean; limit: number; nextCursor?: string } }> {
-  const { json } = await rawRequest(path, opts);
-  return { data: json?.data ?? [], pagination: json?.pagination };
+  const { json, status } = await rawRequest(path, opts);
+  if (!Array.isArray(json?.data)) {
+    throw new ApiError(status, 'INVALID_RESPONSE', 'The server returned an unexpected response. Try again.');
+  }
+  return { data: json.data, pagination: json.pagination };
 }
 
 export { BASE_URL };

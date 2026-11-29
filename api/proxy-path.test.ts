@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 
-import { extractProxyPath } from './proxy/[...path]';
+import handler, { extractProxyPath } from './proxy/[...path]';
 
 function test(name: string, fn: () => void) {
   try {
@@ -29,3 +31,46 @@ test('extractProxyPath can recover the proxied route from the Vercel path query'
     search: '',
   });
 });
+
+const realFetch = globalThis.fetch;
+const upstreamRequests: Array<{ url: string; headers: Headers }> = [];
+const server = createServer(handler);
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const address = server.address();
+assert(address && typeof address === 'object');
+const proxy = `http://127.0.0.1:${address.port}/api/proxy`;
+const batchId = '11111111-1111-4111-8111-111111111111';
+
+globalThis.fetch = async (input, init) => {
+  upstreamRequests.push({ url: String(input), headers: new Headers(init?.headers) });
+  return Response.json({ data: [] });
+};
+
+try {
+  const campusResponse = await realFetch(`${proxy}/[...path]?path=campuses`, {
+    headers: { Cookie: 'md_rider_access=sample' },
+  });
+  assert.equal(campusResponse.status, 200);
+  assert.deepEqual(await campusResponse.json(), { data: [] });
+  assert.equal(new URL(upstreamRequests[0].url).pathname.split('/').at(-1), 'campuses');
+  assert.equal(upstreamRequests[0].headers.has('Authorization'), false);
+  assert.equal(upstreamRequests[0].headers.has('Cookie'), false);
+  assert.equal((await realFetch(`${proxy}/campuses`, { method: 'POST' })).status, 403);
+  assert.equal((await realFetch(`${proxy}/campuses/other`)).status, 403);
+
+  const chatPath = `${proxy}/batches/${batchId}/chat/messages`;
+  assert.equal((await realFetch(chatPath)).status, 401);
+  const chatResponse = await realFetch(`${chatPath}?limit=50`, {
+    headers: { Cookie: 'md_rider_access=sample' },
+  });
+  assert.equal(chatResponse.status, 200);
+  assert(upstreamRequests[1].url.endsWith(`/batches/${batchId}/chat/messages?limit=50`));
+  assert.equal(upstreamRequests[1].headers.get('Authorization'), 'Bearer sample');
+  assert.equal((await realFetch(`${proxy}/batches/${batchId}`)).status, 403);
+  assert.equal(upstreamRequests.length, 2);
+  console.log('ok - campus directory is public and batch chat requires a rider session');
+} finally {
+  globalThis.fetch = realFetch;
+  server.close();
+}

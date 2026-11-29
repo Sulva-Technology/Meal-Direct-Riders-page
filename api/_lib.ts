@@ -16,6 +16,9 @@ export const BACKEND_BASE_URL = (
 
 export const ACCESS_COOKIE = 'md_rider_access';
 export const REFRESH_COOKIE = 'md_rider_refresh';
+export const RECOVERY_COOKIE = 'md_rider_recovery';
+const RECOVERY_COOKIE_PATH = '/api/auth/recovery';
+const RECOVERY_MAX_AGE_S = 15 * 60;
 
 const ACCESS_MAX_AGE_S = 60 * 60; // 1h
 const REFRESH_MAX_AGE_S = 30 * 24 * 60 * 60; // 30d
@@ -65,6 +68,15 @@ export function clearSessionCookies(res: ServerResponse): void {
   res.setHeader('Set-Cookie', [
     `${ACCESS_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isProd ? '; Secure' : ''}`,
     `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isProd ? '; Secure' : ''}`
+  ]);
+}
+
+export function setRecoveryCookie(res: ServerResponse, token: string, expiresIn = RECOVERY_MAX_AGE_S): void {
+  const maxAge = Number.isFinite(expiresIn)
+    ? Math.max(0, Math.min(Math.floor(expiresIn), RECOVERY_MAX_AGE_S))
+    : RECOVERY_MAX_AGE_S;
+  res.appendHeader('Set-Cookie', [
+    `${RECOVERY_COOKIE}=${encodeURIComponent(token)}; Path=${RECOVERY_COOKIE_PATH}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isProd ? '; Secure' : ''}`,
   ]);
 }
 

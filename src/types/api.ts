@@ -39,6 +39,7 @@ export interface ProfileRecord {
 }
 
 export interface MeSession {
+  profile?: ProfileRecord;
   roles: Role[];
   riderProfiles: RiderProfile[];
 }
@@ -264,6 +265,7 @@ export interface RiderSettlementSummary {
   campusId: string;
   riderId: string;
   settlementDate: string;
+  kind?: 'daily' | 'on_demand';
   status: SettlementStatus;
   deliveryEarningsKobo: number;
   adjustmentsKobo: number;
@@ -273,6 +275,24 @@ export interface RiderSettlementSummary {
   lineCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RiderWithdrawalBalance {
+  availableKobo: number;
+  pendingKobo: number;
+  processingKobo: number;
+  minimumKobo: number;
+  holdMinutes: number;
+  payoutAccountReady: boolean;
+  enabled: boolean;
+  canWithdraw: boolean;
+}
+
+export interface RiderWithdrawalResult {
+  settlementId: string;
+  amountKobo: number;
+  status: 'pending' | 'success' | 'processing';
+  reference: string | null;
 }
 
 export interface RiderSettlementLine {

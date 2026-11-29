@@ -44,7 +44,10 @@ export async function forwardAuth(
 export async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   try {
     const raw = await readBody(req);
-    return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const body: unknown = raw ? JSON.parse(raw) : null;
+    return body && typeof body === 'object' && !Array.isArray(body)
+      ? body as Record<string, unknown>
+      : {};
   } catch {
     return {};
   }
