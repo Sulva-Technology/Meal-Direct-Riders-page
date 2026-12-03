@@ -62,7 +62,11 @@ export function WithdrawalCard({ onWithdrawal, showNotification }: Props) {
       </dl>
       {data.enabled && !data.canWithdraw && (
         <p className="text-sm text-slate-600">
-          {data.payoutAccountReady ? `Minimum withdrawal is ${formatKobo(data.minimumKobo)}.` : 'An approved payout account is required.'}
+          {!data.payoutAccountReady
+            ? 'An approved payout account is required.'
+            : data.availableKobo < data.minimumKobo
+              ? `Minimum withdrawal is ${formatKobo(data.minimumKobo)}.`
+              : `This is above your daily limit. You can withdraw up to ${formatKobo(data.dailyRemainingKobo ?? 0)} more today; contact support for a larger amount.`}
         </p>
       )}
       {data.canWithdraw && (confirming ? (

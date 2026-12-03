@@ -283,6 +283,10 @@ export interface RiderWithdrawalBalance {
   processingKobo: number;
   minimumKobo: number;
   holdMinutes: number;
+  /** Most withdrawable per day, in kobo. 0 means no cap. */
+  dailyLimitKobo: number;
+  /** Still allowed today under the cap; null when there is no cap. */
+  dailyRemainingKobo: number | null;
   payoutAccountReady: boolean;
   enabled: boolean;
   canWithdraw: boolean;
