@@ -60,6 +60,12 @@ export function WithdrawalCard({ onWithdrawal, showNotification }: Props) {
         <div><dt className="text-sm text-slate-500">Pending</dt><dd className="font-bold text-slate-900">{formatKobo(data.pendingKobo)}</dd></div>
         <div><dt className="text-sm text-slate-500">Processing</dt><dd className="font-bold text-slate-900">{formatKobo(data.processingKobo)}</dd></div>
       </dl>
+      {data.availableKobo > 0 && data.withdrawalFeeKobo > 0 && (
+        <p className="text-sm text-slate-600">
+          Withdrawing now: {formatKobo(data.withdrawalFeeKobo)} transfer fee, you receive{' '}
+          <span className="font-semibold text-slate-900">{formatKobo(data.receiveKobo)}</span>.
+        </p>
+      )}
       {data.enabled && !data.canWithdraw && (
         <p className="text-sm text-slate-600">
           {!data.payoutAccountReady
@@ -71,7 +77,10 @@ export function WithdrawalCard({ onWithdrawal, showNotification }: Props) {
       )}
       {data.canWithdraw && (confirming ? (
         <div className="space-y-3">
-          <p className="text-sm text-slate-600">Send your available balance to your approved payout account?</p>
+          <p className="text-sm text-slate-600">
+            Send {formatKobo(data.receiveKobo)} to your approved payout account
+            {data.withdrawalFeeKobo > 0 ? ` (${formatKobo(data.withdrawalFeeKobo)} transfer fee deducted)` : ''}?
+          </p>
           <div className="flex flex-wrap gap-3">
             <button type="button" disabled={submitting || loading} onClick={() => void withdraw()}
               className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">

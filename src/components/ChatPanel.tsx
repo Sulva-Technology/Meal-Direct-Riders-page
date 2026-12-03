@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Loader2, MessageCircle, Send, X } from 'lucide-react';
-import { listBatchMessages, sendBatchMessage } from '../lib/endpoints';
+import { Loader2, MapPin, MessageCircle, Send, X } from 'lucide-react';
+import { getBatchChatStatus, listBatchMessages, sendBatchLocation, sendBatchMessage } from '../lib/endpoints';
 import { useApi, useMutation } from '../lib/useApi';
 import { ApiError } from '../lib/api';
-import type { ChatMessage } from '../types/api';
+import type { ChatMessage, ChatStatus } from '../types/api';
 
 interface ChatPanelProps {
   batchId: string;
@@ -12,10 +12,49 @@ interface ChatPanelProps {
   onClose: () => void;
 }
 
-// Newest-first from the API; flip to chronological for a natural chat transcript.
-async function loadMessages(batchId: string): Promise<ChatMessage[]> {
+interface ChatState {
+  status: ChatStatus;
+  messages: ChatMessage[];
+}
+
+// The chat opens when the rider accepts the batch and is deleted 24h later, so ask first and
+// only fetch messages while it is open. Newest-first from the API; flip for a natural transcript.
+async function loadChat(batchId: string): Promise<ChatState> {
+  const status = await getBatchChatStatus(batchId);
+  if (!status.open) return { status, messages: [] };
   const { data } = await listBatchMessages(batchId, { limit: 50 });
-  return [...data].reverse();
+  return { status, messages: [...data].reverse() };
+}
+
+function mapsUrl(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps?q=${latitude},${longitude}`;
+}
+
+function closesIn(expiresAt: string | null): string {
+  if (!expiresAt) return '';
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const minutes = Math.floor(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
+function currentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error('This device cannot share its location.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, (err) => {
+      reject(
+        new Error(
+          err.code === err.PERMISSION_DENIED
+            ? 'Allow location access in your browser settings to share where you are.'
+            : 'Could not get your location. Try again in a moment.',
+        ),
+      );
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+  });
 }
 
 function formatTime(iso: string): string {
@@ -27,15 +66,17 @@ function formatTime(iso: string): string {
 }
 
 export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
-  const { data, loading, error, reload } = useApi(() => loadMessages(batchId), [batchId], {
+  const { data, loading, error, reload } = useApi(() => loadChat(batchId), [batchId], {
     pollMs: 3000,
   });
   const { run: send, pending } = useMutation(sendBatchMessage);
+  const { run: shareLocation, pending: sharing } = useMutation(sendBatchLocation);
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const messages = data ?? [];
+  const messages = data?.messages ?? [];
+  const status = data?.status ?? null;
 
   // Stick to the bottom as new messages arrive.
   useEffect(() => {
@@ -55,6 +96,18 @@ export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
       setSendError(e instanceof ApiError ? e.message : 'Could not send. Try again.');
     }
   }, [draft, pending, send, batchId, reload]);
+
+  const shareMyLocation = useCallback(async () => {
+    if (sharing) return;
+    setSendError(null);
+    try {
+      const position = await currentPosition();
+      await shareLocation(batchId, position.coords.latitude, position.coords.longitude);
+      reload();
+    } catch (e) {
+      setSendError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not share your location.');
+    }
+  }, [sharing, shareLocation, batchId, reload]);
 
   return (
     <motion.div
@@ -79,6 +132,9 @@ export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
             <div className="min-w-0">
               <h3 className="font-display font-bold text-slate-900 truncate">{title || 'Batch chat'}</h3>
               <p className="text-xs text-slate-500">Customers see each other only as “Customer N”.</p>
+              {status?.open && closesIn(status.expiresAt) && (
+                <p className="text-[11px] text-slate-400">Closes in {closesIn(status.expiresAt)}, then it is deleted.</p>
+              )}
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 shrink-0">
@@ -94,13 +150,25 @@ export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
           )}
           {error && !loading && (
             <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
-              <p className="text-sm text-slate-500">Could not load the chat.</p>
+              <p className="text-sm text-slate-500">
+                {error instanceof ApiError ? error.message : 'Could not load the chat.'}
+              </p>
               <button onClick={reload} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold">
                 Retry
               </button>
             </div>
           )}
-          {!loading && !error && messages.length === 0 && (
+          {!loading && !error && status !== null && !status.open && (
+            <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 px-6">
+              <MessageCircle className="w-10 h-10 mb-3" />
+              <p className="text-sm">
+                {status.expiresAt === null
+                  ? 'This chat opens as soon as you accept the batch.'
+                  : 'This chat has closed. Batch chats are deleted 24 hours after you accept.'}
+              </p>
+            </div>
+          )}
+          {!loading && !error && status?.open && messages.length === 0 && (
             <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 px-6">
               <MessageCircle className="w-10 h-10 mb-3" />
               <p className="text-sm">No messages yet. Say hello to your batch.</p>
@@ -115,14 +183,36 @@ export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
                     {m.senderRole === 'rider' ? ' · Rider' : ''}
                   </p>
                 )}
-                <p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>
+                {m.kind === 'location' && m.latitude !== null && m.longitude !== null ? (
+                  <a
+                    href={mapsUrl(m.latitude, m.longitude)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 text-sm font-semibold underline"
+                  >
+                    <MapPin className="w-4 h-4 shrink-0" />
+                    {m.mine ? 'You shared your location' : 'Rider location'} · open in Maps
+                  </a>
+                ) : (
+                  <p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>
+                )}
                 <p className={`text-[10px] mt-1 text-right ${m.mine ? 'text-white/70' : 'text-slate-400'}`}>{formatTime(m.createdAt)}</p>
               </div>
             </div>
           ))}
         </div>
 
+        {status?.canPost && (
         <div className="border-t border-slate-200/60 px-3 py-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => void shareMyLocation()}
+            disabled={sharing}
+            className="mb-2 min-h-11 w-full rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 text-[#059669] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <MapPin className="w-4 h-4" />}
+            Share my current location
+          </button>
           {sendError && <p className="text-xs text-danger mb-2 px-1">{sendError}</p>}
           <div className="flex items-end gap-2">
             <textarea
@@ -148,6 +238,7 @@ export function ChatPanel({ batchId, title, onClose }: ChatPanelProps) {
             </button>
           </div>
         </div>
+        )}
       </motion.div>
     </motion.div>
   );

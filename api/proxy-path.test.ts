@@ -68,7 +68,24 @@ try {
   assert(upstreamRequests[1].url.endsWith(`/batches/${batchId}/chat/messages?limit=50`));
   assert.equal(upstreamRequests[1].headers.get('Authorization'), 'Bearer sample');
   assert.equal((await realFetch(`${proxy}/batches/${batchId}`)).status, 403);
-  assert.equal(upstreamRequests.length, 2);
+  // The chat status and the location pin are reachable; other verbs and paths are not.
+  assert.equal(
+    (await realFetch(`${proxy}/batches/${batchId}/chat`, { headers: { Cookie: 'md_rider_access=sample' } })).status,
+    200,
+  );
+  assert.equal(
+    (
+      await realFetch(`${proxy}/batches/${batchId}/chat/location`, {
+        method: 'POST',
+        headers: { Cookie: 'md_rider_access=sample', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ latitude: 6.5, longitude: 3.3 }),
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await realFetch(`${proxy}/batches/${batchId}/chat`, { method: 'DELETE' })).status, 403);
+  assert.equal((await realFetch(`${proxy}/batches/${batchId}/chat/location`)).status, 403);
+  assert.equal(upstreamRequests.length, 4);
   console.log('ok - campus directory is public and batch chat requires a rider session');
 } finally {
   globalThis.fetch = realFetch;

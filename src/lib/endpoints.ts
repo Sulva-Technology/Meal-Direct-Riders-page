@@ -18,6 +18,7 @@ import type {
   NotificationRecord,
   NotificationPreferences,
   ChatMessage,
+  ChatStatus,
   ChatParticipant,
   CampusRecord,
   OnboardRiderBody,
@@ -235,6 +236,16 @@ export const listBatchMessages = (batchId: string, query?: { cursor?: string; li
 
 export const sendBatchMessage = (batchId: string, body: string) =>
   apiRequest<ChatMessage>(`/batches/${batchId}/chat/messages`, { method: 'POST', body: { body } });
+
+export const getBatchChatStatus = (batchId: string) =>
+  apiRequest<ChatStatus>(`/batches/${batchId}/chat`);
+
+// Drop a map pin for everyone on the batch (rider only).
+export const sendBatchLocation = (batchId: string, latitude: number, longitude: number) =>
+  apiRequest<ChatMessage>(`/batches/${batchId}/chat/location`, {
+    method: 'POST',
+    body: { latitude, longitude },
+  });
 
 export const listBatchParticipants = (batchId: string) =>
   apiList<ChatParticipant>(`/batches/${batchId}/chat/participants`);

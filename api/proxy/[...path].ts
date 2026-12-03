@@ -43,14 +43,22 @@ export function extractProxyPath(url: string): { path: string[]; search: string 
   return { path, search: forwardedSearch ? `?${forwardedSearch}` : '' };
 }
 
+const UUID_RE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+// /batches/:id/chat                 GET   (is the chat open, and until when)
+// /batches/:id/chat/messages        GET, POST
+// /batches/:id/chat/participants    GET
+// /batches/:id/chat/location        POST  (rider shares a map pin)
 function isBatchChat(path: string[], method: string): boolean {
   const [root, batchId, chat, resource] = path;
-  return path.length === 4 &&
-    root === 'batches' &&
-    /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(batchId) &&
-    chat === 'chat' &&
-    ((resource === 'messages' && (method === 'GET' || method === 'POST')) ||
-      (resource === 'participants' && method === 'GET'));
+  if (root !== 'batches' || !UUID_RE.test(batchId ?? '') || chat !== 'chat') return false;
+  if (path.length === 3) return method === 'GET';
+  if (path.length !== 4) return false;
+  return (
+    (resource === 'messages' && (method === 'GET' || method === 'POST')) ||
+    (resource === 'participants' && method === 'GET') ||
+    (resource === 'location' && method === 'POST')
+  );
 }
 
 function isSafe(path: string[], method: string): boolean {

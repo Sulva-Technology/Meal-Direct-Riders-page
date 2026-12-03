@@ -22,6 +22,7 @@ import {
 } from './views';
 import { ToastContainer, ToastMessage, ToastType } from './components/Toast';
 import { TutorialProvider } from './components/Tutorials';
+import { ChatPanel } from './components/ChatPanel';
 import { initForegroundMessaging } from './lib/pushNotifications';
 import { useAuth } from './lib/auth';
 import { Loader2, ShieldAlert } from 'lucide-react';
@@ -70,6 +71,10 @@ export default function App() {
   const [authPage, setAuthPage] = useState<AuthPage>(getAuthPageFromLocation);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  // A chat push opens /?view=assigned&chat=<batchId>: show that batch's chat straight away.
+  const [deepChatBatch, setDeepChatBatch] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('chat'),
+  );
 
   useEffect(() => {
     const handlePopState = () => {
@@ -245,6 +250,18 @@ export default function App() {
         />
         <div className="flex-1 overflow-y-auto px-4 pb-6 custom-scrollbar">{renderView()}</div>
       </main>
+      {deepChatBatch && (
+        <ChatPanel
+          batchId={deepChatBatch}
+          title="Batch chat"
+          onClose={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('chat');
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            setDeepChatBatch(null);
+          }}
+        />
+      )}
     </div>
     </TutorialProvider>
   );

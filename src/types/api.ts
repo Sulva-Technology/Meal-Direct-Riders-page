@@ -283,6 +283,10 @@ export interface RiderWithdrawalBalance {
   processingKobo: number;
   minimumKobo: number;
   holdMinutes: number;
+  /** Fee taken from a withdrawal of the available balance (Paystack's transfer fee). */
+  withdrawalFeeKobo: number;
+  /** What reaches the bank: available minus the fee. */
+  receiveKobo: number;
   /** Most withdrawable per day, in kobo. 0 means no cap. */
   dailyLimitKobo: number;
   /** Still allowed today under the cap; null when there is no cap. */
@@ -377,8 +381,19 @@ export interface ChatMessage {
   senderLabel: string;
   senderRole: ChatSenderRole;
   body: string;
+  // text = ordinary message; location = a map pin the rider shared.
+  kind: 'text' | 'location';
+  latitude: number | null;
+  longitude: number | null;
   createdAt: string;
   mine: boolean;
+}
+
+export interface ChatStatus {
+  // True from the moment the rider accepts the batch until the chat expires.
+  open: boolean;
+  expiresAt: string | null;
+  canPost: boolean;
 }
 
 export interface ChatParticipant {
