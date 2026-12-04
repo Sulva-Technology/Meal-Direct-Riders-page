@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/lib/pushNotifications.test.ts && tsx src/lib/tutorials.test.ts && tsx api/proxy-path.test.ts && tsx src/lib/recovery.test.ts"
+    "test": "tsx src/lib/pushNotifications.test.ts && tsx src/lib/tutorials.test.ts && tsx api/proxy-path.test.ts && tsx src/lib/recovery.test.ts && tsx src/lib/selfie.test.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

@@ -2,7 +2,7 @@ import { deleteToken, getToken, onMessage, type MessagePayload } from 'firebase/
 import { getFirebaseMessaging } from './firebase';
 import { registerDeviceToken, deleteDeviceToken } from './endpoints';
 
-export type PushReadinessReason = 'ready' | 'unsupported' | 'denied' | 'missing_public_key';
+export type PushReadinessReason = 'ready' | 'unsupported' | 'needs_install' | 'denied' | 'missing_public_key';
 
 export interface PushReadinessInput {
   hasServiceWorker: boolean;
@@ -10,6 +10,8 @@ export interface PushReadinessInput {
   hasNotification: boolean;
   permission: NotificationPermission;
   publicKey?: string;
+  /** iPhone/iPad browser tab (not the installed Home Screen app). iOS only exposes push to installed web apps. */
+  needsInstall?: boolean;
 }
 
 export interface PushReadiness {
@@ -41,6 +43,14 @@ const SERVICE_WORKER_PATH = '/firebase-messaging-sw.js';
 const DEVICE_TOKEN_KEY = 'md_fcm_token';
 
 export function getPushReadiness(input: PushReadinessInput): PushReadiness {
+  if (input.needsInstall && (!input.hasPushManager || !input.hasNotification)) {
+    return {
+      ready: false,
+      reason: 'needs_install',
+      message: 'On iPhone, push only works from the installed app. Tap Share, then "Add to Home Screen", open Meal Direct Rider from your Home Screen, and turn Push on there.',
+    };
+  }
+
   if (!input.hasServiceWorker || !input.hasPushManager || !input.hasNotification) {
     return {
       ready: false,
@@ -83,7 +93,37 @@ export function getBrowserPushReadiness(publicKey = PUSH_PUBLIC_KEY): PushReadin
     hasNotification: 'Notification' in window,
     permission: 'Notification' in window ? Notification.permission : 'denied',
     publicKey,
+    needsInstall: isIosBrowserTab(),
   });
+}
+
+/** True on iOS/iPadOS when running in a normal Safari tab rather than the installed Home Screen app. */
+export function isIosBrowserTab(): boolean {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+    || window.matchMedia?.('(display-mode: standalone)').matches === true;
+  return ios && !standalone;
+}
+
+/** Turn a raw Firebase/browser failure into something a rider can act on. */
+export function describePushError(error: unknown): string {
+  const code = (error as { code?: string } | null)?.code ?? '';
+  const message = error instanceof Error ? error.message : '';
+  if (code === 'messaging/permission-blocked' || /blocked/i.test(message)) {
+    return 'Notifications are blocked for this site. Open your browser settings, allow notifications for this site, then try again.';
+  }
+  if (code === 'messaging/token-subscribe-failed' || code === 'messaging/token-unsubscribe-failed') {
+    return 'Your browser could not connect to the push service. Check your internet connection, turn off any VPN or data saver, and try again.';
+  }
+  if (code === 'messaging/failed-service-worker-registration' || code === 'messaging/sw-registration-expected') {
+    return 'Push could not start its background worker. Close other tabs of this app, reload the page, and try again.';
+  }
+  if (code === 'messaging/unsupported-browser') {
+    return 'This browser does not support push notifications. Try Chrome on Android or the installed app on iPhone.';
+  }
+  return message || 'Could not turn on push notifications.';
 }
 
 export function buildDeviceTokenBody(token: string): DeviceTokenBody {
@@ -144,6 +184,27 @@ export async function enablePushNotifications(publicKey = PUSH_PUBLIC_KEY): Prom
   storeToken(token);
 
   return { token, permission };
+}
+
+/** Re-register is needed when the account wants push, the browser already allows it, and
+ *  push is supported. Never prompts: only a granted permission qualifies. */
+export function shouldResyncPush(pushEnabled: boolean | undefined, readiness: PushReadiness): boolean {
+  return Boolean(pushEnabled) && readiness.ready && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+}
+
+/**
+ * Logout deletes this device's token but the account keeps pushEnabled=true on the server,
+ * so after the next login Settings shows push ON while nothing is registered. Call this once
+ * per login to put a fresh token on the backend (tokens also rotate on their own).
+ */
+export async function syncPushRegistration(pushEnabled: boolean | undefined): Promise<boolean> {
+  if (!shouldResyncPush(pushEnabled, getBrowserPushReadiness())) return false;
+  try {
+    await enablePushNotifications();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function disablePushNotifications(): Promise<void> {

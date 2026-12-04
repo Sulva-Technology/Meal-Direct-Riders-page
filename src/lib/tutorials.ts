@@ -59,6 +59,18 @@ export const SCREEN_TUTORIALS: ScreenTutorial[] = [
     tips: ['Accept or decline fast. A batch waiting on you is food getting cold.'],
   },
   {
+    screen: 'show_to_vendor',
+    title: 'Show to Vendor',
+    frequency: 'every_shift',
+    why: 'Vendors hand food to many riders. This screen is your ID card: your live selfie, name and verified badge, so the vendor can see you are the rider assigned to the batch.',
+    steps: [
+      'Take your selfie first. It must be taken with your camera: gallery photos are not accepted.',
+      'At the vendor, open this screen (or tap "Show to vendor" in Pickup Queue) and hold it up at the counter.',
+      'Once the vendor confirms it is you, collect the orders and tap "Confirm pickup".',
+    ],
+    tips: ['Retake your selfie if your look changes a lot, for example a new haircut or glasses.'],
+  },
+  {
     screen: 'assigned_orders',
     title: 'Assigned Orders',
     frequency: 'every_shift',

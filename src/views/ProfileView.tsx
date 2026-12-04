@@ -2,9 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { ViewState } from '../types';
 import { ToastType } from '../components/Toast';
-import { User, Phone, ShieldCheck, AlertCircle, CheckCircle2, Loader2, BadgeCheck } from 'lucide-react';
+import { User, Phone, ShieldCheck, AlertCircle, CheckCircle2, Loader2, BadgeCheck, Camera } from 'lucide-react';
+import { SelfieDialog } from '../components/SelfieCapture';
 import { useAuth } from '../lib/auth';
-import { updateRiderProfile } from '../lib/endpoints';
+import { useApi } from '../lib/useApi';
+import { getMyAccountProfile, updateRiderProfile } from '../lib/endpoints';
 import { ApiError } from '../lib/api';
 import { humanize } from '../lib/format';
 
@@ -25,6 +27,9 @@ export function ProfileView({ showNotification }: ProfileViewProps) {
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [phone, setPhone] = useState(profile?.phone ?? '');
   const [saving, setSaving] = useState(false);
+  const [takingSelfie, setTakingSelfie] = useState(false);
+  const { data: account, reload: reloadAccount } = useApi(getMyAccountProfile, []);
+  const photo = account?.avatarUrl ?? null;
 
   if (!profile) return null;
   const statusStyle = STATUS_STYLE[profile.status] ?? STATUS_STYLE.pending;
@@ -55,9 +60,13 @@ export function ProfileView({ showNotification }: ProfileViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 space-y-6">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card rounded-3xl p-6 text-center">
-            <div className="w-24 h-24 bg-slate-200 rounded-full mx-auto mb-4 border-4 border-white shadow-lg flex items-center justify-center">
-              <User className="w-10 h-10 text-slate-400" />
+            <div className="w-24 h-24 bg-slate-200 rounded-full mx-auto mb-4 border-4 border-white shadow-lg flex items-center justify-center overflow-hidden">
+              {photo ? <img src={photo} alt="Your selfie" className="w-full h-full object-cover" /> : <User className="w-10 h-10 text-slate-400" />}
             </div>
+            <button onClick={() => setTakingSelfie(true)} className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700">
+              <Camera className="w-3.5 h-3.5" /> {photo ? 'Retake selfie' : 'Take selfie'}
+            </button>
+            {!photo && <p className="mb-3 text-xs font-medium text-warning-700">Vendors recognise you by this photo.</p>}
             <h3 className="text-xl font-bold text-slate-900">{profile.displayName || 'Rider'}</h3>
             <div className={`inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-xs font-bold ${statusStyle.cls}`}>
               {statusStyle.icon} {humanize(profile.status)}
@@ -120,6 +129,16 @@ export function ProfileView({ showNotification }: ProfileViewProps) {
           </motion.div>
         </div>
       </div>
+      {takingSelfie && (
+        <SelfieDialog
+          onClose={() => setTakingSelfie(false)}
+          onDone={() => {
+            setTakingSelfie(false);
+            showNotification('Selfie saved', 'Vendors will see your new photo.', 'success');
+            reloadAccount();
+          }}
+        />
+      )}
     </div>
   );
 }

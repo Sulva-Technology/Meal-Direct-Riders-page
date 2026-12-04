@@ -8,6 +8,7 @@ import {
   CreateAccountView,
   OnboardingView,
   PickupQueueView,
+  ShowToVendorView,
   RoutePlannerView,
   EarningsView,
   PerformanceView,
@@ -23,7 +24,8 @@ import {
 import { ToastContainer, ToastMessage, ToastType } from './components/Toast';
 import { TutorialProvider } from './components/Tutorials';
 import { ChatPanel } from './components/ChatPanel';
-import { initForegroundMessaging } from './lib/pushNotifications';
+import { initForegroundMessaging, syncPushRegistration } from './lib/pushNotifications';
+import { getNotificationPreferences } from './lib/endpoints';
 import { useAuth } from './lib/auth';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { ResetPasswordView } from './views/ResetPasswordView';
@@ -31,6 +33,7 @@ import { ResetPasswordView } from './views/ResetPasswordView';
 const VIEWS = new Set<ViewState>([
   'dashboard',
   'pickup_queue',
+  'show_to_vendor',
   'route_planner',
   'earnings',
   'performance',
@@ -103,6 +106,19 @@ export default function App() {
   const removeNotification = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  // Logout removes this device's push token; put a fresh one back on every login when the
+  // account has push enabled and the browser already granted permission (never prompts).
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    let alive = true;
+    getNotificationPreferences()
+      .then((prefs) => (alive ? syncPushRegistration(prefs.pushEnabled) : undefined))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [status]);
 
   // Foreground pushes (tab focused): toast + nudge the notification bell/inbox to refetch.
   useEffect(() => {
@@ -188,6 +204,8 @@ export default function App() {
         return <DashboardView {...viewProps} />;
       case 'pickup_queue':
         return <PickupQueueView {...viewProps} />;
+      case 'show_to_vendor':
+        return <ShowToVendorView {...viewProps} />;
       case 'route_planner':
         return <RoutePlannerView {...viewProps} />;
       case 'earnings':

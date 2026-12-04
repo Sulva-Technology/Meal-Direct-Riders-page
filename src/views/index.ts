@@ -3,6 +3,7 @@ export * from './LoginView';
 export * from './CreateAccountView';
 export * from './OnboardingView';
 export * from './PickupQueueView';
+export * from './ShowToVendorView';
 export * from './RoutePlannerView';
 export * from './EarningsView';
 export * from './PerformanceView';

@@ -37,6 +37,7 @@ const ALL_SCREENS: Record<TutorialScreen, true> = {
   profile: true,
   route_planner: true,
   settings: true,
+  show_to_vendor: true,
   support: true,
 };
 
@@ -60,6 +61,7 @@ test('one-time screens are profile, bank account, and settings', () => {
     'assigned_orders',
     'dashboard',
     'pickup_queue',
+    'show_to_vendor',
   ]);
 });
 

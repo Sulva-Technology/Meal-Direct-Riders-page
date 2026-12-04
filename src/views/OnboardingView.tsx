@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Loader2, User, Phone, Building2, LogOut } from 'lucide-react';
+import { ArrowRight, Camera, CheckCircle2, Loader2, User, Phone, Building2, LogOut } from 'lucide-react';
+import { SelfieDialog } from '../components/SelfieCapture';
 import { ToastType } from '../components/Toast';
 import { useAuth } from '../lib/auth';
 import { ApiError } from '../lib/api';
@@ -25,6 +26,8 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
   const [phone, setPhone] = useState(onboardingProfile?.phoneNumber ?? '');
 
   const [submitting, setSubmitting] = useState(false);
+  const [takingSelfie, setTakingSelfie] = useState(false);
+  const [selfieDone, setSelfieDone] = useState(Boolean(onboardingProfile?.avatarUrl));
   const noActiveCampuses = campuses?.length === 0;
 
   const handleSubmit = async (e: FormEvent) => {
@@ -32,6 +35,10 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
     if (submitting || loadingCampuses || campusError || noActiveCampuses) return;
     if (!campuses?.some((campus) => campus.id === campusId) || displayName.trim().length < 2 || !phone.trim()) {
       showNotification('Missing Details', 'Pick your campus, enter your name (2+ characters) and phone number.', 'error');
+      return;
+    }
+    if (!selfieDone) {
+      showNotification('Selfie Needed', 'Take a live selfie so vendors can recognise you.', 'error');
       return;
     }
     setSubmitting(true);
@@ -147,6 +154,19 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
               </div>
             </div>
 
+            <div>
+              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Selfie</label>
+              <button
+                type="button"
+                onClick={() => setTakingSelfie(true)}
+                className={`w-full min-h-11 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 ${selfieDone ? 'bg-success/10 border-success/30 text-success' : 'bg-white/60 border-white/60 text-slate-700'}`}
+              >
+                {selfieDone ? <CheckCircle2 className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                {selfieDone ? 'Selfie saved (tap to retake)' : 'Take a live selfie'}
+              </button>
+              <p className="mt-1 ml-1 text-xs text-slate-500">Taken with your camera so vendors can recognise you at pickup.</p>
+            </div>
+
             <button
               type="submit"
               disabled={submitting || loadingCampuses}
@@ -174,6 +194,15 @@ export function OnboardingView({ showNotification }: OnboardingViewProps) {
           </button>
         </div>
       </motion.div>
+      {takingSelfie && (
+        <SelfieDialog
+          onClose={() => setTakingSelfie(false)}
+          onDone={() => {
+            setSelfieDone(true);
+            setTakingSelfie(false);
+          }}
+        />
+      )}
     </div>
   );
 }

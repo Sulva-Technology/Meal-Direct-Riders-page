@@ -3,6 +3,7 @@ export type ViewState =
   | 'dashboard'
   | 'assigned_orders'
   | 'pickup_queue'
+  | 'show_to_vendor'
   | 'route_planner'
   | 'delivery_zones'
   | 'earnings'

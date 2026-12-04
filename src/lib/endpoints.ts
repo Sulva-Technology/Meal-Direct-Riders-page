@@ -1,6 +1,8 @@
 // Typed wrappers around the rider + common endpoints.
-import { apiRequest, apiList } from './api';
+import { apiRequest, apiList, ApiError } from './api';
 import type {
+  ProfileRecord,
+  SignedUploadTarget,
   RiderProfile,
   RiderAssignmentSummary,
   RiderAssignmentDetail,
@@ -124,6 +126,29 @@ export const updateRiderProfile = (body: { displayName?: string; phone?: string 
 export function setRiderAvailability(available: boolean): Promise<RiderProfile> {
   return apiRequest<RiderProfile>('/rider/availability', { method: 'PATCH', body: { available } });
 }
+
+// ---- Selfie (live-camera photo vendors use to recognise the rider) ----
+// Reuses the account avatar flow: signed upload URL -> direct PUT -> confirm key.
+export async function uploadSelfie(blob: Blob): Promise<ProfileRecord> {
+  const target = await apiRequest<SignedUploadTarget>('/me/avatar/upload-url', {
+    method: 'POST',
+    body: { contentType: blob.type || 'image/jpeg', sizeBytes: blob.size },
+  });
+  let res: Response;
+  try {
+    res = await fetch(target.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': blob.type || 'image/jpeg' },
+      body: blob,
+    });
+  } catch (e) {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Network request failed. Check your connection.', undefined, e);
+  }
+  if (!res.ok) throw new ApiError(res.status, 'UPLOAD_FAILED', 'Your selfie could not be uploaded. Try again.');
+  return apiRequest<ProfileRecord>('/me/avatar/confirm', { method: 'POST', body: { key: target.key } });
+}
+
+export const getMyAccountProfile = async () => (await getMeSession()).profile ?? null;
 
 // ---- Assignments ----
 export const listAssignments = (query?: { status?: AssignmentStatus; date?: string; cursor?: string; limit?: number }) =>
@@ -254,5 +279,8 @@ export const listBatchParticipants = (batchId: string) =>
 export const registerDeviceToken = (token: string) =>
   apiRequest<void>('/me/device-tokens', { method: 'POST', body: { token, platform: 'web' } });
 
-export const deleteDeviceToken = (token: string) =>
+// Sends a test push to every active token of the signed-in user. 204 on success.
+export const sendTestPush = () => apiRequest<void>('/me/device-tokens/test', { method: 'POST' });
+
+export const deleteDeviceToken =(token: string) =>
   apiRequest<void>(`/me/device-tokens/${encodeURIComponent(token)}`, { method: 'DELETE' });

@@ -36,6 +36,16 @@ export interface ProfileRecord {
   displayName?: string | null;
   phoneNumber?: string | null;
   defaultCampusId?: string | null;
+  // Short-lived signed URL of the rider's live selfie (private bucket). null until taken.
+  avatarUrl?: string | null;
+}
+
+// POST /me/avatar/upload-url: the binary is PUT straight to `uploadUrl` (it carries its
+// own storage auth), then `key` is confirmed via POST /me/avatar/confirm.
+export interface SignedUploadTarget {
+  uploadUrl: string;
+  token: string;
+  key: string;
 }
 
 export interface MeSession {

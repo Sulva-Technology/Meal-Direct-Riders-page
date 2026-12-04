@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowRight, CheckCircle2, Clock, Loader2, MapPin, MessageCircle, PackageSearch, ShieldAlert, Store } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, IdCard, Loader2, MapPin, MessageCircle, PackageSearch, ShieldAlert, Store } from 'lucide-react';
 import { ChatPanel } from '../components/ChatPanel';
 import { ViewState } from '../types';
 import { ToastType } from '../components/Toast';
@@ -158,6 +158,9 @@ export function PickupQueueView({ navigate, showNotification }: PickupQueueViewP
                         </button>
                       </>
                     )}
+                    <button onClick={() => navigate('show_to_vendor')} className="min-h-11 rounded-xl bg-slate-900/5 text-slate-800 border border-slate-200 text-sm font-semibold flex items-center justify-center gap-2">
+                      <IdCard className="w-4 h-4" /> Show to vendor
+                    </button>
                     <button onClick={() => setChatBatch({ batchId: batch.batchId, vendor: batch.vendorDisplayName })} className="min-h-11 rounded-xl bg-[#10B981]/10 text-[#059669] border border-[#10B981]/20 text-sm font-semibold flex items-center justify-center gap-2">
                       <MessageCircle className="w-4 h-4" /> Chat
                     </button>
