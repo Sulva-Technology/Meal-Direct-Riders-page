@@ -20,9 +20,11 @@ import {
  * retries once (rotating cookies), and forwards Idempotency-Key on mutations.
  */
 // Keep this list aligned with authenticated endpoint families in src/lib/endpoints.ts.
-// Rider chat is served under /batches and first-time onboarding loads /campuses;
-// without these roots the BFF rejected those requests before they reached the API.
-const ALLOWED_ROOTS = new Set(['rider', 'me', 'notifications', 'auth', 'batches', 'campuses']);
+// /batches (rider chat) and /campuses (onboarding list) are deliberately NOT roots here:
+// they are exposed only through the exact-route rules in isBatchChat() and the GET /campuses
+// branch in handler(). Allowing the whole root would proxy any method/subpath with the
+// rider's bearer token.
+const ALLOWED_ROOTS = new Set(['rider', 'me', 'notifications', 'auth']);
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function splitPath(value: string): string[] {
