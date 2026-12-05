@@ -4,6 +4,7 @@ export type ViewState =
   | 'assigned_orders'
   | 'pickup_queue'
   | 'show_to_vendor'
+  | 'rider_id'
   | 'route_planner'
   | 'delivery_zones'
   | 'earnings'

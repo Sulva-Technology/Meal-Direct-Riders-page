@@ -9,6 +9,7 @@ export * from './EarningsView';
 export * from './PerformanceView';
 export * from './AssignedOrdersView';
 export * from './ProfileView';
+export * from './RiderIdView';
 export * from './NotificationsView';
 export * from './SettingsView';
 export * from './PayoutView';

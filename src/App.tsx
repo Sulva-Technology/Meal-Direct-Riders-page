@@ -17,6 +17,7 @@ import {
   NotificationsView,
   SupportView,
   ProfileView,
+  RiderIdView,
   SettingsView,
   PayoutView,
   GuideView,
@@ -42,6 +43,7 @@ const VIEWS = new Set<ViewState>([
   'notifications',
   'support',
   'profile',
+  'rider_id',
   'payout',
   'settings',
   'guide',
@@ -222,6 +224,8 @@ export default function App() {
         return <SupportView {...viewProps} />;
       case 'profile':
         return <ProfileView {...viewProps} />;
+      case 'rider_id':
+        return <RiderIdView {...viewProps} />;
       case 'payout':
         return <PayoutView {...viewProps} />;
       case 'settings':

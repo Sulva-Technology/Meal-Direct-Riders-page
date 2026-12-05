@@ -33,6 +33,7 @@ export function Sidebar({ currentView, setCurrentView, isOpen, setIsOpen }: Side
     { id: 'assigned_orders', label: 'Assigned Orders', icon: <Package className="w-5 h-5" /> },
     { id: 'pickup_queue', label: 'Pickup Queue', icon: <ListOrdered className="w-5 h-5" /> },
     { id: 'show_to_vendor', label: 'Show to Vendor', icon: <IdCard className="w-5 h-5" /> },
+    { id: 'rider_id', label: 'Rider ID Card', icon: <IdCard className="w-5 h-5" /> },
     { id: 'route_planner', label: 'Route Planner', icon: <Route className="w-5 h-5" /> },
     { id: 'delivery_zones', label: 'Delivery Zones', icon: <Map className="w-5 h-5" /> },
     { id: 'earnings', label: 'Earnings', icon: <Wallet className="w-5 h-5" /> },
