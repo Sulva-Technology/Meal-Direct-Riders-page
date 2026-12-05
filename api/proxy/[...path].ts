@@ -19,7 +19,10 @@ import {
  * Injects the bearer from the httpOnly access cookie, refreshes on 401 and
  * retries once (rotating cookies), and forwards Idempotency-Key on mutations.
  */
-const ALLOWED_ROOTS = new Set(['rider', 'me', 'notifications', 'auth']);
+// Keep this list aligned with authenticated endpoint families in src/lib/endpoints.ts.
+// Rider chat is served under /batches and first-time onboarding loads /campuses;
+// without these roots the BFF rejected those requests before they reached the API.
+const ALLOWED_ROOTS = new Set(['rider', 'me', 'notifications', 'auth', 'batches', 'campuses']);
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function splitPath(value: string): string[] {

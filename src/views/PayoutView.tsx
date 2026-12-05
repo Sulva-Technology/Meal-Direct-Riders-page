@@ -4,6 +4,7 @@ import { Briefcase, ChevronDown, Loader2 } from 'lucide-react';
 import { ViewState } from '../types';
 import { ToastType } from '../components/Toast';
 import { useApi } from '../lib/useApi';
+import { ApiError } from '../lib/api';
 import { listSettlements, getSettlement } from '../lib/endpoints';
 import { LoadingState, ErrorState } from '../components/States';
 import { PayoutAccountCard } from '../components/PayoutAccountCard';
@@ -27,6 +28,7 @@ export function PayoutView({ showNotification }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RiderSettlementDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const settlements: RiderSettlementSummary[] = data?.data ?? [];
 
@@ -34,13 +36,19 @@ export function PayoutView({ showNotification }: Props) {
     if (openId === s.id) {
       setOpenId(null);
       setDetail(null);
+      setDetailError(null);
       return;
     }
     setOpenId(s.id);
     setDetail(null);
+    setDetailError(null);
     setLoadingDetail(true);
     try {
       setDetail(await getSettlement(s.id));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not load settlement details.';
+      const reference = error instanceof ApiError && error.requestId ? ` Support reference: ${error.requestId}` : '';
+      setDetailError(`${message}${reference}`);
     } finally {
       setLoadingDetail(false);
     }
@@ -105,6 +113,7 @@ export function PayoutView({ showNotification }: Props) {
                     </div>
 
                     {loadingDetail && <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>}
+                    {detailError && <p role="alert" className="text-sm text-danger py-2">{detailError}</p>}
                     {detail && detail.id === s.id && (
                       <div className="space-y-2 pt-2">
                         {detail.lines.map((line) => (
