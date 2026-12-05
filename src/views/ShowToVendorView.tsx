@@ -17,7 +17,7 @@ interface ShowToVendorViewProps {
 
 const loadIdentity = () => getMyAccountProfile();
 // Campus name is nice-to-have: a failure here must never block the ID card.
-const loadCampuses = () => listCampuses().catch(() => []);
+const loadCampuses = () => listCampuses().then((r) => r.data).catch(() => []);
 
 function Field({ label, children, icon }: { label: string; children: React.ReactNode; icon?: React.ReactNode }) {
   return (

@@ -30,33 +30,9 @@ export function PayoutView({ showNotification }: Props) {
   const { data, loading, error, reload } = useApi(() => listSettlements({ limit: 50 }), []);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const [detail, setDetail] = useState<RiderSettlementDetail | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-
   const settlements: RiderSettlementSummary[] = data?.data ?? [];
 
-  const toggle = async (s: RiderSettlementSummary) => {
-    if (openId === s.id) {
-      setOpenId(null);
-      setDetail(null);
-      setDetailError(null);
-      return;
-    }
-    setOpenId(s.id);
-    setDetail(null);
-    setDetailError(null);
-    setLoadingDetail(true);
-    try {
-      setDetail(await getSettlement(s.id));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not load settlement details.';
-      const reference = error instanceof ApiError && error.requestId ? ` Support reference: ${error.requestId}` : '';
-      setDetailError(`${message}${reference}`);
-    } finally {
-      setLoadingDetail(false);
-    }
-  };
+  const toggle = (s: RiderSettlementSummary) => setOpenId(openId === s.id ? null : s.id);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -123,26 +99,7 @@ export function PayoutView({ showNotification }: Props) {
                       </div>
                     </div>
 
-<<<<<<< HEAD
-                    {loadingDetail && <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>}
-                    {detailError && <p role="alert" className="text-sm text-danger py-2">{detailError}</p>}
-                    {detail && detail.id === s.id && (
-                      <div className="space-y-2 pt-2">
-                        {detail.lines.map((line) => (
-                          <div key={line.id} className="flex items-center justify-between text-sm border-b border-slate-100 pb-2 last:border-0">
-                            <div>
-                              <p className="font-medium text-slate-800">{line.description || humanize(line.lineType)}</p>
-                              {line.orderNumber && <p className="text-xs text-slate-400">{line.orderNumber}</p>}
-                            </div>
-                            <span className={`font-semibold ${line.amountKobo < 0 ? 'text-danger' : 'text-slate-800'}`}>{formatKobo(line.amountKobo)}</span>
-                          </div>
-                        ))}
-                        {s.externalReference && <p className="text-xs text-slate-400 pt-1">Ref: {s.externalReference}</p>}
-                      </div>
-                    )}
-=======
                     <SettlementBreakdown id={s.id} />
->>>>>>> a7d183c0e528df24fb28005b4c52dbbaab144786
                   </div>
                 </motion.div>
               )}
