@@ -4,11 +4,11 @@ import { Loader2 } from 'lucide-react';
 import { ViewState } from '../types';
 import { ToastType } from '../components/Toast';
 import { useApi } from '../lib/useApi';
-import { getNotificationPreferences, updateNotificationPreferences } from '../lib/endpoints';
+import { getNotificationPreferences, sendTestPush, updateNotificationPreferences } from '../lib/endpoints';
 import { LoadingState, ErrorState } from '../components/States';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { disablePushNotifications, enablePushNotifications, getBrowserPushReadiness } from '../lib/pushNotifications';
+import { describePushError, disablePushNotifications, enablePushNotifications, getBrowserPushReadiness, syncPushRegistration } from '../lib/pushNotifications';
 import type { NotificationPreferences } from '../types/api';
 
 interface Props {
@@ -49,6 +49,7 @@ export function SettingsView({ showNotification }: Props) {
   const { data, loading, error, reload } = useApi(getNotificationPreferences, []);
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [savingKey, setSavingKey] = useState<PrefKey | null>(null);
+  const [testing, setTesting] = useState(false);
 
   const current = prefs ?? data;
   const pushReadiness = getBrowserPushReadiness();
@@ -86,7 +87,10 @@ export function SettingsView({ showNotification }: Props) {
       }
     } catch (e) {
       setPrefs(current); // revert
-      showNotification('Save Failed', e instanceof Error || e instanceof ApiError ? e.message : 'Could not save.', 'error');
+      const message = key === 'pushEnabled' && !(e instanceof ApiError)
+        ? describePushError(e)
+        : e instanceof Error ? e.message : 'Could not save.';
+      showNotification(key === 'pushEnabled' ? 'Push Failed' : 'Save Failed', message, 'error');
     } finally {
       setSavingKey(null);
     }
@@ -127,6 +131,31 @@ export function SettingsView({ showNotification }: Props) {
 
       <Section title="Channels" rows={CHANNELS} />
       <Section title="Topics" rows={TOPICS} />
+
+      <div className="glass-card rounded-3xl p-6">
+        <h3 className="font-display font-bold text-lg text-slate-900 mb-1">Test push</h3>
+        <p className="text-sm text-slate-500 mb-4">Send a test alert to this device. If nothing arrives within a few seconds, push is not connected.</p>
+        <button
+          onClick={async () => {
+            setTesting(true);
+            try {
+              // Make sure this device has a fresh token before testing.
+              if (current.pushEnabled) await syncPushRegistration(true);
+              await sendTestPush();
+              showNotification('Test sent', 'Watch for a notification on this device.', 'success');
+            } catch (e) {
+              showNotification('Test failed', e instanceof ApiError ? e.message : 'Could not send the test.', 'error');
+            } finally {
+              setTesting(false);
+            }
+          }}
+          disabled={testing || !current.pushEnabled}
+          className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-semibold disabled:opacity-50 flex items-center gap-2"
+        >
+          {testing && <Loader2 className="w-4 h-4 animate-spin" />} Send test notification
+        </button>
+        {!current.pushEnabled && <p className="text-xs text-slate-500 mt-2">Turn on Push above first.</p>}
+      </div>
 
       <div className="glass-card rounded-3xl p-6">
         <h3 className="font-display font-bold text-lg text-slate-900 mb-1">Account</h3>

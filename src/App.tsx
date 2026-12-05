@@ -8,6 +8,7 @@ import {
   CreateAccountView,
   OnboardingView,
   PickupQueueView,
+  ShowToVendorView,
   RoutePlannerView,
   EarningsView,
   PerformanceView,
@@ -22,13 +23,17 @@ import {
 } from './views';
 import { ToastContainer, ToastMessage, ToastType } from './components/Toast';
 import { TutorialProvider } from './components/Tutorials';
-import { initForegroundMessaging } from './lib/pushNotifications';
+import { ChatPanel } from './components/ChatPanel';
+import { initForegroundMessaging, syncPushRegistration } from './lib/pushNotifications';
+import { getNotificationPreferences } from './lib/endpoints';
 import { useAuth } from './lib/auth';
 import { Loader2, ShieldAlert } from 'lucide-react';
+import { ResetPasswordView } from './views/ResetPasswordView';
 
 const VIEWS = new Set<ViewState>([
   'dashboard',
   'pickup_queue',
+  'show_to_vendor',
   'route_planner',
   'earnings',
   'performance',
@@ -69,6 +74,10 @@ export default function App() {
   const [authPage, setAuthPage] = useState<AuthPage>(getAuthPageFromLocation);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  // A chat push opens /?view=assigned&chat=<batchId>: show that batch's chat straight away.
+  const [deepChatBatch, setDeepChatBatch] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('chat'),
+  );
 
   useEffect(() => {
     const handlePopState = () => {
@@ -98,6 +107,19 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  // Logout removes this device's push token; put a fresh one back on every login when the
+  // account has push enabled and the browser already granted permission (never prompts).
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    let alive = true;
+    getNotificationPreferences()
+      .then((prefs) => (alive ? syncPushRegistration(prefs.pushEnabled) : undefined))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [status]);
+
   // Foreground pushes (tab focused): toast + nudge the notification bell/inbox to refetch.
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -124,6 +146,8 @@ export default function App() {
       </div>
     );
   }
+
+  if (status === 'password_recovery') return <ResetPasswordView />;
 
   if (status === 'unauthenticated') {
     return (
@@ -180,6 +204,8 @@ export default function App() {
         return <DashboardView {...viewProps} />;
       case 'pickup_queue':
         return <PickupQueueView {...viewProps} />;
+      case 'show_to_vendor':
+        return <ShowToVendorView {...viewProps} />;
       case 'route_planner':
         return <RoutePlannerView {...viewProps} />;
       case 'earnings':
@@ -242,6 +268,18 @@ export default function App() {
         />
         <div className="flex-1 overflow-y-auto px-4 pb-6 custom-scrollbar">{renderView()}</div>
       </main>
+      {deepChatBatch && (
+        <ChatPanel
+          batchId={deepChatBatch}
+          title="Batch chat"
+          onClose={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('chat');
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            setDeepChatBatch(null);
+          }}
+        />
+      )}
     </div>
     </TutorialProvider>
   );

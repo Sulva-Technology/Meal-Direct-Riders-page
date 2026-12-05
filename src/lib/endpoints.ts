@@ -1,6 +1,8 @@
 // Typed wrappers around the rider + common endpoints.
-import { apiRequest, apiList } from './api';
+import { apiRequest, apiList, ApiError } from './api';
 import type {
+  ProfileRecord,
+  SignedUploadTarget,
   RiderProfile,
   RiderAssignmentSummary,
   RiderAssignmentDetail,
@@ -9,6 +11,8 @@ import type {
   RiderEarningsSummary,
   RiderSettlementSummary,
   RiderSettlementDetail,
+  RiderWithdrawalBalance,
+  RiderWithdrawalResult,
   RiderPayoutAccount,
   UpsertRiderPayoutAccountBody,
   AssignmentStatus,
@@ -16,6 +20,7 @@ import type {
   NotificationRecord,
   NotificationPreferences,
   ChatMessage,
+  ChatStatus,
   ChatParticipant,
   CampusRecord,
   OnboardRiderBody,
@@ -81,6 +86,15 @@ export const requestPasswordReset = (email: string) =>
     body: { email, portal: 'rider', redirectTo: AUTH_REDIRECT_URL },
   });
 
+export const getPasswordRecovery = () =>
+  apiRequest<{ recovery: boolean }>('/api/auth/recovery', { auth: false });
+
+export const updateRecoveredPassword = (password: string) =>
+  apiRequest<{ success: boolean }>('/api/auth/recovery', { method: 'POST', auth: false, body: { password } });
+
+export const cancelPasswordRecovery = () =>
+  apiRequest<{ success: boolean }>('/api/auth/recovery', { method: 'DELETE', auth: false });
+
 // Per-portal resend of the signup confirmation email. Non-enumerating 200 like
 // password-reset — show a neutral message regardless of whether the account exists.
 export const resendConfirmation = (email: string) =>
@@ -95,7 +109,7 @@ export const getMeSession = () => apiRequest<MeSession>('/me');
 // ---- Onboarding ----
 // A freshly-confirmed rider has a session but no rider profile yet. listCampuses
 // powers the campus selector; onboardRider provisions the rider record.
-export const listCampuses = () => apiList<CampusRecord>('/campuses');
+export const listCampuses = () => apiList<CampusRecord>('/api/proxy/campuses', { auth: false });
 
 export const onboardRider = (body: OnboardRiderBody) =>
   apiRequest<RiderOnboardResult>('/rider/onboard', { method: 'POST', body });
@@ -112,6 +126,29 @@ export const updateRiderProfile = (body: { displayName?: string; phone?: string 
 export function setRiderAvailability(available: boolean): Promise<RiderProfile> {
   return apiRequest<RiderProfile>('/rider/availability', { method: 'PATCH', body: { available } });
 }
+
+// ---- Selfie (live-camera photo vendors use to recognise the rider) ----
+// Reuses the account avatar flow: signed upload URL -> direct PUT -> confirm key.
+export async function uploadSelfie(blob: Blob): Promise<ProfileRecord> {
+  const target = await apiRequest<SignedUploadTarget>('/me/avatar/upload-url', {
+    method: 'POST',
+    body: { contentType: blob.type || 'image/jpeg', sizeBytes: blob.size },
+  });
+  let res: Response;
+  try {
+    res = await fetch(target.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': blob.type || 'image/jpeg' },
+      body: blob,
+    });
+  } catch (e) {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Network request failed. Check your connection.', undefined, e);
+  }
+  if (!res.ok) throw new ApiError(res.status, 'UPLOAD_FAILED', 'Your selfie could not be uploaded. Try again.');
+  return apiRequest<ProfileRecord>('/me/avatar/confirm', { method: 'POST', body: { key: target.key } });
+}
+
+export const getMyAccountProfile = async () => (await getMeSession()).profile ?? null;
 
 // ---- Assignments ----
 export const listAssignments = (query?: { status?: AssignmentStatus; date?: string; cursor?: string; limit?: number }) =>
@@ -187,10 +224,13 @@ export const listSettlements = (query?: { status?: SettlementStatus; cursor?: st
 export const getSettlement = (id: string) =>
   apiRequest<RiderSettlementDetail>(`/rider/settlements/${id}`);
 
+export const getRiderWithdrawalBalance = () =>
+  apiRequest<RiderWithdrawalBalance>('/rider/withdrawals/balance');
+
+export const requestRiderWithdrawal = () =>
+  apiRequest<RiderWithdrawalResult>('/rider/withdrawals', { method: 'POST' });
+
 // ---- Payout / settlement account ----
-// STUB: the backend rider payout-account endpoints do not exist yet (only vendors have
-// GET/PUT /vendors/payout-account). These mirror that shape so the rider UI is ready;
-// they will 404 until the backend implements /rider/payout-account. See issue #3.
 export const getRiderPayoutAccount = () =>
   apiRequest<RiderPayoutAccount | null>('/rider/payout-account');
 
@@ -222,6 +262,16 @@ export const listBatchMessages = (batchId: string, query?: { cursor?: string; li
 export const sendBatchMessage = (batchId: string, body: string) =>
   apiRequest<ChatMessage>(`/batches/${batchId}/chat/messages`, { method: 'POST', body: { body } });
 
+export const getBatchChatStatus = (batchId: string) =>
+  apiRequest<ChatStatus>(`/batches/${batchId}/chat`);
+
+// Drop a map pin for everyone on the batch (rider only).
+export const sendBatchLocation = (batchId: string, latitude: number, longitude: number) =>
+  apiRequest<ChatMessage>(`/batches/${batchId}/chat/location`, {
+    method: 'POST',
+    body: { latitude, longitude },
+  });
+
 export const listBatchParticipants = (batchId: string) =>
   apiList<ChatParticipant>(`/batches/${batchId}/chat/participants`);
 
@@ -229,5 +279,8 @@ export const listBatchParticipants = (batchId: string) =>
 export const registerDeviceToken = (token: string) =>
   apiRequest<void>('/me/device-tokens', { method: 'POST', body: { token, platform: 'web' } });
 
-export const deleteDeviceToken = (token: string) =>
+// Sends a test push to every active token of the signed-in user. 204 on success.
+export const sendTestPush = () => apiRequest<void>('/me/device-tokens/test', { method: 'POST' });
+
+export const deleteDeviceToken =(token: string) =>
   apiRequest<void>(`/me/device-tokens/${encodeURIComponent(token)}`, { method: 'DELETE' });

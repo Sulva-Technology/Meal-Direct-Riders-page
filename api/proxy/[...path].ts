@@ -46,9 +46,33 @@ export function extractProxyPath(url: string): { path: string[]; search: string 
   return { path, search: forwardedSearch ? `?${forwardedSearch}` : '' };
 }
 
-function isSafe(path: string[]): boolean {
-  if (path.length === 0 || !ALLOWED_ROOTS.has(path[0])) return false;
+const UUID_RE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+// /batches/:id/chat                 GET   (is the chat open, and until when)
+// /batches/:id/chat/messages        GET, POST
+// /batches/:id/chat/participants    GET
+// /batches/:id/chat/location        POST  (rider shares a map pin)
+function isBatchChat(path: string[], method: string): boolean {
+  const [root, batchId, chat, resource] = path;
+  if (root !== 'batches' || !UUID_RE.test(batchId ?? '') || chat !== 'chat') return false;
+  if (path.length === 3) return method === 'GET';
+  if (path.length !== 4) return false;
+  return (
+    (resource === 'messages' && (method === 'GET' || method === 'POST')) ||
+    (resource === 'participants' && method === 'GET') ||
+    (resource === 'location' && method === 'POST')
+  );
+}
+
+function isSafe(path: string[], method: string): boolean {
+  if (!ALLOWED_ROOTS.has(path[0]) && !isBatchChat(path, method)) return false;
   return path.every((seg) => seg !== '.' && seg !== '..' && !seg.includes('\\'));
+}
+
+function forwardResponse(res: ServerResponse, upstream: Response, body: string): void {
+  res.statusCode = upstream.status;
+  res.setHeader('Content-Type', upstream.headers.get('Content-Type') ?? 'application/json');
+  res.end(body);
 }
 
 async function callBackend(
@@ -69,7 +93,20 @@ async function callBackend(
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { path, search } = extractProxyPath(req.url ?? '');
-  if (!isSafe(path)) {
+  const method = (req.method ?? 'GET').toUpperCase();
+  if (method === 'GET' && path.length === 1 && path[0] === 'campuses') {
+    try {
+      const upstream = await fetch(`${BACKEND_BASE_URL}/campuses`, {
+        headers: { Accept: 'application/json' },
+      });
+      return forwardResponse(res, upstream, await upstream.text());
+    } catch {
+      return sendJson(res, 502, {
+        error: { code: 'UPSTREAM_UNAVAILABLE', message: 'The campus directory is temporarily unavailable.' },
+      });
+    }
+  }
+  if (!isSafe(path, method)) {
     return sendJson(res, 403, {
       error: { code: 'FORBIDDEN_PATH', message: 'Path not allowed through this proxy.' }
     });
@@ -82,7 +119,6 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return sendJson(res, 401, { error: { code: 'UNAUTHENTICATED', message: 'No active session.' } });
   }
 
-  const method = (req.method ?? 'GET').toUpperCase();
   const url = `${BACKEND_BASE_URL}/${path.join('/')}${search}`;
   const body = MUTATING.has(method) ? await readBody(req) : undefined;
   const idempotencyKey = (req.headers['idempotency-key'] as string | undefined) ?? undefined;
@@ -108,7 +144,5 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   const text = await upstream.text();
   if (rotated) setSessionCookies(res, rotated);
-  res.statusCode = upstream.status;
-  res.setHeader('Content-Type', upstream.headers.get('Content-Type') ?? 'application/json');
-  res.end(text);
+  forwardResponse(res, upstream, text);
 }

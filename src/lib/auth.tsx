@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, getSession, refreshSession, setUnauthorizedHandler } from './api';
 import {
   getMeSession,
@@ -9,9 +9,11 @@ import {
   logout as apiLogout,
   setRiderAvailability,
   onboardRider as apiOnboardRider,
+  getPasswordRecovery,
+  updateRecoveredPassword,
 } from './endpoints';
 import { disablePushNotifications } from './pushNotifications';
-import type { RiderProfile, OnboardRiderBody } from '../types/api';
+import type { ProfileRecord, RiderProfile, OnboardRiderBody } from '../types/api';
 
 /** A 404 / NOT_FOUND from /rider/profile means the rider is authenticated but
  *  hasn't created a profile yet — they need onboarding, not a logout. */
@@ -30,33 +32,41 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-async function getRiderProfileFromSession(): Promise<{ profile: RiderProfile | null; hasRiderRole: boolean }> {
+async function getRiderProfileFromSession() {
   const session = await getMeSession();
-  return { profile: session.riderProfiles[0] ?? null, hasRiderRole: session.roles.includes('rider') };
+  return {
+    profile: session.riderProfiles[0] ?? null,
+    hasRiderRole: session.roles.includes('rider'),
+    accountProfile: session.profile ?? null,
+  };
 }
 
 interface AuthContextValue {
   profile: RiderProfile | null;
-  status: 'loading' | 'authenticated' | 'onboarding' | 'permission_denied' | 'unauthenticated';
+  onboardingProfile: ProfileRecord | null;
+  status: 'loading' | 'authenticated' | 'onboarding' | 'permission_denied' | 'unauthenticated' | 'password_recovery';
   // One-shot message from the email-confirmation callback (success or error), shown on the login screen.
   authNotice: { message: string; type: 'success' | 'error' } | null;
   clearAuthNotice: () => void;
   login: (email: string, password: string) => Promise<void>;
   signup: (payload: RiderSignupPayload) => Promise<{ needsVerification: boolean; message?: string }>;
   completeOnboarding: (body: OnboardRiderBody) => Promise<void>;
+  completePasswordRecovery: (password: string) => Promise<void>;
   logout: () => Promise<void>;
   setProfile: (p: RiderProfile) => void;
   toggleAvailability: (available: boolean) => Promise<RiderProfile>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const PASSWORD_RECOVERY_PATH = '/reset-password';
+const EXPIRED_RECOVERY_MESSAGE = 'This password reset link is invalid or has expired. Request a new one from sign-in.';
 
 // Supabase redirects email confirmation / password reset back to /auth/callback with
 // the session in the URL hash (#access_token=...&refresh_token=...&type=signup), or an
 // #error_description=... on failure. Consume it once: hand the tokens to the BFF (which
 // moves them into httpOnly cookies), then scrub the hash + path so the token never
 // lingers in the address bar and a refresh can't replay it.
-async function consumeAuthCallback(): Promise<{ error?: string; authed?: boolean }> {
+async function consumeAuthCallback(): Promise<{ error?: string; authed?: boolean; recovery?: boolean }> {
   const onCallback = window.location.pathname.startsWith('/auth/callback');
   const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
   const params = new URLSearchParams(rawHash);
@@ -64,34 +74,46 @@ async function consumeAuthCallback(): Promise<{ error?: string; authed?: boolean
   const refreshToken = params.get('refresh_token') ?? undefined;
   const expiresIn = Number(params.get('expires_in')) || undefined;
   const error = params.get('error_description') ?? params.get('error') ?? undefined;
+  const recovery = params.get('type') === 'recovery';
 
   if (!onCallback && !accessToken && !error) return {};
 
   window.history.replaceState(null, '', '/');
 
   if (error) return { error };
-  if (accessToken && refreshToken) {
+  if (accessToken && (recovery || refreshToken)) {
     try {
       const res = await fetch('/api/auth/callback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ accessToken, refreshToken, expiresIn }),
+        body: JSON.stringify(recovery
+          ? { type: 'recovery', accessToken, expiresIn }
+          : { accessToken, refreshToken, expiresIn }),
       });
       const json = await res.json().catch(() => null);
+      if (res.ok && recovery && json?.data?.recovery) {
+        window.history.replaceState(null, '', PASSWORD_RECOVERY_PATH);
+        return { recovery: true };
+      }
       if (res.ok && json?.data?.authed) return { authed: true };
-      return { error: 'We could not complete sign-in from this link. Please sign in again.' };
     } catch {
-      return { error: 'We could not complete sign-in from this link. Please sign in again.' };
+      // Fall through to the appropriate email-link error.
     }
+    return { error: recovery
+      ? 'Could not open the password reset link. Reopen it from your email to try again.'
+      : 'We could not complete sign-in from this link. Please sign in again.' };
   }
+  if (recovery) return { error: EXPIRED_RECOVERY_MESSAGE };
   return {};
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<RiderProfile | null>(null);
-  const [status, setStatus] = useState<'loading' | 'authenticated' | 'onboarding' | 'permission_denied' | 'unauthenticated'>('loading');
+  const [onboardingProfile, setOnboardingProfile] = useState<ProfileRecord | null>(null);
+  const [status, setStatus] = useState<AuthContextValue['status']>('loading');
   const [authNotice, setAuthNotice] = useState<AuthContextValue['authNotice']>(null);
+  const bootstrapStarted = useRef(false);
   const clearAuthNotice = useCallback(() => setAuthNotice(null), []);
 
   const finishLogout = useCallback((notice?: AuthContextValue['authNotice']) => {
@@ -99,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // is what drives the UI back to the login screen.
     void fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     setProfile(null);
+    setOnboardingProfile(null);
     if (notice) setAuthNotice(notice);
     setStatus('unauthenticated');
   }, []);
@@ -124,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setStatus('permission_denied');
           return;
         }
+        setOnboardingProfile(session.accountProfile);
       }
       if (isMissingProfile(err)) {
         setStatus('onboarding');
@@ -140,8 +164,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Bootstrap an existing session.
   useEffect(() => {
-    (async () => {
-      const { error, authed: fromCallback } = await consumeAuthCallback();
+    if (bootstrapStarted.current) return;
+    bootstrapStarted.current = true;
+    void (async () => {
+      const { error, authed: fromCallback, recovery } = await consumeAuthCallback();
+      if (recovery) {
+        setStatus('password_recovery');
+        return;
+      }
+      if (window.location.pathname === PASSWORD_RECOVERY_PATH) {
+        try {
+          await getPasswordRecovery();
+          setStatus('password_recovery');
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            window.history.replaceState(null, '', '/');
+            setAuthNotice({ message: EXPIRED_RECOVERY_MESSAGE, type: 'error' });
+            setStatus('unauthenticated');
+          } else {
+            setStatus('password_recovery');
+          }
+        }
+        return;
+      }
       if (error) {
         setAuthNotice({ message: error, type: 'error' });
       }
@@ -153,8 +198,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setStatus('unauthenticated');
       }
-    })();
+    })().catch(() => {
+      setAuthNotice({ message: 'Could not load your account. Sign in again to retry.', type: 'error' });
+      setStatus('unauthenticated');
+    });
   }, [loadProfileOrOnboard]);
+
+  const completePasswordRecovery = useCallback(async (password: string) => {
+    await updateRecoveredPassword(password);
+    window.history.replaceState(null, '', '/');
+    setProfile(null);
+    setAuthNotice({ message: 'Password updated. Sign in with your new password.', type: 'success' });
+    setStatus('unauthenticated');
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -242,17 +298,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       profile,
+      onboardingProfile,
       status,
       authNotice,
       clearAuthNotice,
       login,
       signup,
       completeOnboarding,
+      completePasswordRecovery,
       logout,
       setProfile,
       toggleAvailability,
     }),
-    [profile, status, authNotice, clearAuthNotice, login, signup, completeOnboarding, logout, toggleAvailability],
+    [profile, onboardingProfile, status, authNotice, clearAuthNotice, login, signup, completeOnboarding, completePasswordRecovery, logout, toggleAvailability],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
