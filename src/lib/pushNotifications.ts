@@ -237,3 +237,21 @@ export function initForegroundMessaging(handler: (payload: MessagePayload) => vo
     unsubscribe();
   };
 }
+
+/** Display foreground FCM messages in the operating system notification tray too.
+ * Browsers do not show foreground messages automatically; they only reach onMessage. */
+export async function showForegroundSystemNotification(payload: MessagePayload): Promise<void> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+
+  const data = (payload.data ?? {}) as Record<string, string>;
+  const title = payload.notification?.title || data.title || 'Meal Direct';
+  const body = payload.notification?.body || data.body || 'You have a new rider update.';
+  const registration = await navigator.serviceWorker.ready;
+  await registration.showNotification(title, {
+    body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: data.tag || data.aggregateId || 'meal-direct-rider',
+    data: { url: data.linkPath || data.url || '/?view=notifications' },
+  });
+}

@@ -24,6 +24,7 @@ export interface RiderProfile {
   campusId: string;
   displayName: string;
   phone: string;
+  gender?: 'Male' | 'Female' | null;
   status: RiderStatus;
   // Admin-controlled account flag (verify / suspend / activate).
   active: boolean;
@@ -35,6 +36,7 @@ export interface ProfileRecord {
   id: string;
   displayName?: string | null;
   phoneNumber?: string | null;
+  gender?: 'Male' | 'Female' | null;
   defaultCampusId?: string | null;
   // Short-lived signed URL of the rider's live selfie (private bucket). null until taken.
   avatarUrl?: string | null;

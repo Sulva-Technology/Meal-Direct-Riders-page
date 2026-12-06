@@ -17,7 +17,6 @@ import {
   NotificationsView,
   SupportView,
   ProfileView,
-  RiderIdView,
   SettingsView,
   PayoutView,
   GuideView,
@@ -25,7 +24,7 @@ import {
 import { ToastContainer, ToastMessage, ToastType } from './components/Toast';
 import { TutorialProvider } from './components/Tutorials';
 import { ChatPanel } from './components/ChatPanel';
-import { initForegroundMessaging, syncPushRegistration } from './lib/pushNotifications';
+import { initForegroundMessaging, showForegroundSystemNotification, syncPushRegistration } from './lib/pushNotifications';
 import { getNotificationPreferences } from './lib/endpoints';
 import { useAuth } from './lib/auth';
 import { Loader2, ShieldAlert } from 'lucide-react';
@@ -43,7 +42,6 @@ const VIEWS = new Set<ViewState>([
   'notifications',
   'support',
   'profile',
-  'rider_id',
   'payout',
   'settings',
   'guide',
@@ -132,6 +130,7 @@ export default function App() {
       const title = payload.notification?.title || data.title || 'Meal Direct';
       const body = payload.notification?.body || data.body || 'You have a new update.';
       showNotification(title, body, 'info');
+      void showForegroundSystemNotification(payload).catch(() => undefined);
       window.dispatchEvent(new Event('md:notifications-updated'));
     });
   }, [status, showNotification]);
@@ -224,8 +223,6 @@ export default function App() {
         return <SupportView {...viewProps} />;
       case 'profile':
         return <ProfileView {...viewProps} />;
-      case 'rider_id':
-        return <RiderIdView {...viewProps} />;
       case 'payout':
         return <PayoutView {...viewProps} />;
       case 'settings':

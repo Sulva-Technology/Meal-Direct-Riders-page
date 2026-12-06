@@ -140,7 +140,9 @@ export function SettingsView({ showNotification }: Props) {
             setTesting(true);
             try {
               // Make sure this device has a fresh token before testing.
-              if (current.pushEnabled) await syncPushRegistration(true);
+              if (current.pushEnabled && !(await syncPushRegistration(true))) {
+                throw new Error('This device could not register for push notifications. Turn Push off and on again, then retry.');
+              }
               await sendTestPush();
               showNotification('Test sent', 'Watch for a notification on this device.', 'success');
             } catch (e) {
