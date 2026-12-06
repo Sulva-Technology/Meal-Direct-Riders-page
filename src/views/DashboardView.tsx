@@ -9,6 +9,7 @@ import { formatKoboCompact, humanize, formatTime } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import type { RiderAssignmentSummary } from '../types/api';
 import { AvailabilityToggle } from '../components/AvailabilityToggle';
+import { RiderAssignmentAccessNotice } from '../components/RiderAssignmentAccessNotice';
 
 interface DashboardViewProps {
   navigate: (view: ViewState) => void;
@@ -27,8 +28,14 @@ function statusBadge(status: string) {
 
 export function DashboardView({ navigate, showNotification }: DashboardViewProps) {
   const { profile } = useAuth();
-  const { data, loading, error, reload } = useApi(() => listAssignments(), [], { pollMs: 60000, refreshOn: REFRESH_ON });
+  const canLoadAssignments = profile?.status === 'verified';
+  const { data, loading, error, reload } = useApi(
+    () => canLoadAssignments ? listAssignments() : Promise.resolve({ data: [] as RiderAssignmentSummary[] }),
+    [canLoadAssignments],
+    { pollMs: canLoadAssignments ? 60000 : undefined, refreshOn: canLoadAssignments ? REFRESH_ON : undefined },
+  );
 
+  if (profile && profile.status !== 'verified') return <RiderAssignmentAccessNotice status={profile.status} />;
   if (loading) return <LoadingState label="Loading your assignments…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 

@@ -129,7 +129,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (accessToken) {
     upstream = await callBackend(method, url, accessToken, body || undefined, idempotencyKey);
   }
-  if ((!upstream || upstream.status === 401) && refreshToken) {
+  // Rider role/status claims can change after approval. Refresh once on assignment
+  // permission denials so a newly verified rider does not stay blocked by an old JWT.
+  const assignmentPermissionStale =
+    upstream?.status === 403 && path[0] === 'rider' && path[1] === 'assignments';
+  if ((!upstream || upstream.status === 401 || assignmentPermissionStale) && refreshToken) {
     rotated = await refreshTokens(refreshToken);
     if (rotated) {
       upstream = await callBackend(method, url, rotated.accessToken, body || undefined, idempotencyKey);

@@ -9,6 +9,8 @@ import { useApi } from '../lib/useApi';
 import { acceptAssignment, getAssignment, listAssignments, markAssignmentArrivedAtVendor, markAssignmentPickedUp } from '../lib/endpoints';
 import { LoadingState, ErrorState } from '../components/States';
 import { ApiError } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { RiderAssignmentAccessNotice } from '../components/RiderAssignmentAccessNotice';
 import { formatKoboCompact, humanize } from '../lib/format';
 import type { RiderAssignmentDetail } from '../types/api';
 
@@ -31,10 +33,17 @@ function supportUnavailable(e: unknown): boolean {
 }
 
 export function PickupQueueView({ navigate, showNotification }: PickupQueueViewProps) {
-  const { data, loading, error, reload } = useApi(loadPickupQueue, [], { pollMs: 60000, refreshOn: REFRESH_ON });
+  const { profile } = useAuth();
+  const canLoadAssignments = profile?.status === 'verified';
+  const { data, loading, error, reload } = useApi(
+    () => canLoadAssignments ? loadPickupQueue() : Promise.resolve([]),
+    [canLoadAssignments],
+    { pollMs: canLoadAssignments ? 60000 : undefined, refreshOn: canLoadAssignments ? REFRESH_ON : undefined },
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [chatBatch, setChatBatch] = useState<{ batchId: string; vendor: string } | null>(null);
 
+  if (profile && profile.status !== 'verified') return <RiderAssignmentAccessNotice status={profile.status} />;
   if (loading) return <LoadingState label="Loading pickup queue..." />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 

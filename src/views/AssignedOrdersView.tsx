@@ -36,6 +36,7 @@ import {
 } from '../lib/endpoints';
 import { LoadingState, ErrorState } from '../components/States';
 import { ApiError } from '../lib/api';
+import { RiderAssignmentAccessNotice } from '../components/RiderAssignmentAccessNotice';
 import { formatKobo, formatTime, humanize } from '../lib/format';
 import { useAuth } from '../lib/auth';
 import type { AssignmentStatus, IssueCategory, OrderStatus, RiderAssignmentDetail, RiderOrderDetail } from '../types/api';
@@ -100,12 +101,19 @@ function nextAction(assignment: RiderAssignmentDetail, order: RiderOrderDetail):
 }
 
 export function AssignedOrdersView({ navigate, showNotification }: AssignedOrdersViewProps) {
-  const { data, loading, error, reload } = useApi(loadDeliveryWork, [], { refreshOn: REFRESH_ON, pollMs: 60000 });
+  const { profile } = useAuth();
+  const canLoadAssignments = profile?.status === 'verified';
+  const { data, loading, error, reload } = useApi(
+    () => canLoadAssignments ? loadDeliveryWork() : Promise.resolve([]),
+    [canLoadAssignments],
+    { refreshOn: canLoadAssignments ? REFRESH_ON : undefined, pollMs: canLoadAssignments ? 60000 : undefined },
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [issueOrder, setIssueOrder] = useState<RiderOrderDetail | null>(null);
   const [showConfirmCode, setShowConfirmCode] = useState(false);
   const [chatBatch, setChatBatch] = useState<{ batchId: string; vendor: string } | null>(null);
 
+  if (profile && profile.status !== 'verified') return <RiderAssignmentAccessNotice status={profile.status} />;
   if (loading) return <LoadingState label="Loading delivery work..." />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 
